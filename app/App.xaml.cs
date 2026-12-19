@@ -96,7 +96,7 @@ public partial class App : Application
             // with WinUI 3 MainWindow XAML parsing so startup finishes concurrently!
             var prestartedEngineInit = CoreBridge.InitAsync();
 
-            // Activate the WinUI 3 window IMMEDIATELY; deferred pages use x:Load="False".
+            // Activate the WinUI 3 window IMMEDIATELY; secondary pages are lazily instantiated UserControls.
             _window = new MainWindow(cliArgs, prestartedEngineInit);
             _window.Activate();
             StartPipeListener();

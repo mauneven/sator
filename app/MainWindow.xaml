@@ -339,7 +339,6 @@
                             </ScrollViewer>
 
                             <StackPanel x:Name="EmptyTransfersState"
-                                        x:Load="False"
                                         HorizontalAlignment="Center"
                                         VerticalAlignment="Center"
                                         Spacing="10"
@@ -409,7 +408,7 @@
                                 <!-- Inspector Body -->
                                 <Grid Grid.Row="1" Padding="14,10">
                                     <!-- Tab 1: General -->
-                                    <ScrollViewer x:Name="InspectorGeneralView" x:Load="False" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                                    <ScrollViewer x:Name="InspectorGeneralView" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                                         <StackPanel Spacing="10">
                                             <StackPanel Spacing="5">
                                                 <Grid>
@@ -431,7 +430,7 @@
                                     </ScrollViewer>
 
                                     <!-- Tab 2: Trackers -->
-                                    <Grid x:Name="InspectorTrackersView" x:Load="False" Visibility="Collapsed">
+                                    <Grid x:Name="InspectorTrackersView" Visibility="Collapsed">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="*" />
@@ -446,12 +445,12 @@
                                     </Grid>
 
                                     <!-- Tab 3: Peers -->
-                                    <ScrollViewer x:Name="InspectorPeersView" x:Load="False" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                                    <ScrollViewer x:Name="InspectorPeersView" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                                         <StackPanel x:Name="InspectorPeersList" Spacing="3" />
                                     </ScrollViewer>
 
                                     <!-- Tab 4: Content (Selective File Downloads) -->
-                                    <Grid x:Name="InspectorContentView" x:Load="False" Visibility="Collapsed">
+                                    <Grid x:Name="InspectorContentView" Visibility="Collapsed">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="*" />
@@ -467,7 +466,7 @@
                                     </Grid>
 
                                     <!-- Tab 5: Embedded Live Speed Chart -->
-                                    <Grid x:Name="InspectorSpeedView" x:Load="False" Visibility="Collapsed">
+                                    <Grid x:Name="InspectorSpeedView" Visibility="Collapsed">
                                         <Border x:Name="InspectorSpeedChartHost" />
                                     </Grid>
 
@@ -483,386 +482,9 @@
                         </Border>
                     </Grid>
 
-                    <!-- ==================== PAGE 2: RSS READER & AUTO-DOWNLOADER ==================== -->
-                    <Grid x:Name="RssPage" x:Load="False" Grid.Row="0" Visibility="Collapsed" Padding="18,14">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-
-                        <Grid Grid.Row="0" Margin="0,0,0,12">
-                            <StackPanel>
-                                <TextBlock x:Name="RssPageTitle" Text="RSS Reader &amp; Auto-Downloader" FontSize="20" FontWeight="SemiBold" />
-                                <TextBlock x:Name="RssPageSubtitle" Text="Subscribe to torrent RSS/Atom feeds and automate downloads with filter rules." FontSize="12.5" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <Button x:Name="RssAddFeedBtn" Style="{ThemeResource AccentButtonStyle}" Click="RssAddFeedBtn_Click" Content="Add Feed" />
-                                <Button x:Name="RssRefreshAllBtn" Click="RssRefreshAllBtn_Click" Content="Refresh All" />
-                                <Button x:Name="RssAddRuleBtn" Click="RssAddRuleBtn_Click" Content="Add Rule" />
-                            </StackPanel>
-                        </Grid>
-
-                        <Grid Grid.Row="1" ColumnSpacing="14">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="260" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-
-                            <!-- Left: Feeds & Rules -->
-                            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
-                                <StackPanel Spacing="12">
-                                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="10">
-                                        <StackPanel Spacing="6">
-                                            <TextBlock x:Name="RssFeedsHeader" Text="Feeds" FontSize="13" FontWeight="SemiBold" />
-                                            <StackPanel x:Name="RssFeedsList" Spacing="4" />
-                                        </StackPanel>
-                                    </Border>
-
-                                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="10">
-                                        <StackPanel Spacing="6">
-                                            <TextBlock x:Name="RssRulesHeader" Text="Auto-Download Rules" FontSize="13" FontWeight="SemiBold" />
-                                            <StackPanel x:Name="RssRulesList" Spacing="4" />
-                                        </StackPanel>
-                                    </Border>
-                                </StackPanel>
-                            </ScrollViewer>
-
-                            <!-- Right: Feed Articles -->
-                            <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
-                                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                    <StackPanel x:Name="RssArticlesList" Spacing="6" />
-                                </ScrollViewer>
-                            </Border>
-                        </Grid>
-                    </Grid>
-
-                    <!-- ==================== PAGE 3: LIVE SPEED GRAPH ==================== -->
-                    <Grid x:Name="SpeedPage" x:Load="False" Grid.Row="0" Visibility="Collapsed" Padding="18,14">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-
-                        <StackPanel Grid.Row="0" Margin="0,0,0,12">
-                            <TextBlock x:Name="SpeedPageTitle" Text="Live Bandwidth &amp; Session Telemetry" FontSize="20" FontWeight="SemiBold" />
-                            <TextBlock x:Name="SpeedPageSubtitle" Text="Real-time Rust engine throughput, DHT health, and peer transport breakdown." FontSize="12.5" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
-
-                        <Grid Grid.Row="1" ColumnSpacing="10" Margin="0,0,0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
-                                <StackPanel Spacing="2">
-                                    <TextBlock x:Name="SpeedCardDownLabel" Text="Download" FontSize="11.5" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock x:Name="SpeedCardDownVal" Text="0 B/s" FontSize="20" FontWeight="SemiBold" />
-                                    <TextBlock x:Name="SpeedCardDownTotal" Text="Session: 0 B" FontSize="11.5" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                </StackPanel>
-                            </Border>
-                            <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
-                                <StackPanel Spacing="2">
-                                    <TextBlock x:Name="SpeedCardUpLabel" Text="Upload" FontSize="11.5" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock x:Name="SpeedCardUpVal" Text="0 B/s" FontSize="20" FontWeight="SemiBold" />
-                                    <TextBlock x:Name="SpeedCardUpTotal" Text="Session: 0 B" FontSize="11.5" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                </StackPanel>
-                            </Border>
-                            <Border Grid.Column="2" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
-                                <StackPanel Spacing="2">
-                                    <TextBlock x:Name="SpeedCardPeersLabel" Text="Connected Peers" FontSize="11.5" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock x:Name="SpeedCardPeersVal" Text="0" FontSize="20" FontWeight="SemiBold" />
-                                    <TextBlock x:Name="SpeedCardPeersDetail" Text="TCP 0 · uTP 0" FontSize="11.5" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                </StackPanel>
-                            </Border>
-                            <Border Grid.Column="3" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
-                                <StackPanel Spacing="2">
-                                    <TextBlock x:Name="SpeedCardDhtLabel" Text="DHT &amp; Uptime" FontSize="11.5" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock x:Name="SpeedCardDhtVal" Text="0 nodes" FontSize="20" FontWeight="SemiBold" />
-                                    <TextBlock x:Name="SpeedCardUptimeVal" Text="0s" FontSize="11.5" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                </StackPanel>
-                            </Border>
-                        </Grid>
-
-                        <Border Grid.Row="2"
-                                x:Name="FullSpeedChartHost"
-                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="1"
-                                CornerRadius="8"
-                                Padding="10" />
-                    </Grid>
-
-                    <!-- ==================== PAGE 4: EXECUTION LOG ==================== -->
-                    <Grid x:Name="LogPage" x:Load="False" Grid.Row="0" Visibility="Collapsed" Padding="18,14">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-                        <Grid Grid.Row="0" Margin="0,0,0,12">
-                            <StackPanel>
-                                <TextBlock x:Name="LogPageTitle" Text="Execution Log" FontSize="20" FontWeight="SemiBold" />
-                                <TextBlock x:Name="LogPageSubtitle" Text="Live events from the native Rust BitTorrent session." FontSize="12.5" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-                            <Button x:Name="ClearLogsBtn" HorizontalAlignment="Right" VerticalAlignment="Center" Click="ClearLogsBtn_Click" Content="Clear Log" />
-                        </Grid>
-                        <Border Grid.Row="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <StackPanel x:Name="LogEntriesList" Spacing="4" />
-                            </ScrollViewer>
-                        </Border>
-                    </Grid>
-
-                    <!-- ==================== PAGE 5: SETTINGS & PERSONALIZATION ==================== -->
-                    <ScrollViewer x:Name="SettingsPage" x:Load="False" Grid.Row="0" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <Grid Padding="28,18,28,32">
-                            <StackPanel Spacing="14" MaxWidth="960" HorizontalAlignment="Stretch">
-                                <StackPanel>
-                                    <TextBlock x:Name="SettingsPageTitle" Text="Settings" FontSize="22" FontWeight="SemiBold" />
-                                    <TextBlock x:Name="SettingsPageSubtitle" Text="Configure downloads, BitTorrent protocol, trackers, speed limits, Windows integration, and appearance." FontSize="12.5" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                </StackPanel>
-
-                            <!-- Card 1: Downloads -->
-                            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
-                                <StackPanel Spacing="10">
-                                    <TextBlock x:Name="SetDownloadsHeader" Text="Downloads &amp; Seeding" FontSize="14.5" FontWeight="SemiBold" />
-
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="200" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="SetSavePathLabel" Grid.Column="0" Text="Default Save Path" FontSize="13" VerticalAlignment="Center" />
-                                        <TextBox x:Name="SetSavePathBox" Grid.Column="1" />
-                                        <Button x:Name="SetBrowseSaveBtn" Grid.Column="2" Content="Browse" Click="SetBrowseSaveBtn_Click" />
-                                    </Grid>
-
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="200" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="SetWatchFolderLabel" Grid.Column="0" Text="Watch Folder (.torrent)" FontSize="13" VerticalAlignment="Center" />
-                                        <TextBox x:Name="SetWatchFolderBox" Grid.Column="1" />
-                                        <Button x:Name="SetBrowseWatchBtn" Grid.Column="2" Content="Browse" Click="SetBrowseWatchBtn_Click" />
-                                    </Grid>
-
-                                    <Grid>
-                                        <TextBlock x:Name="SetWatchEnabledLabel" Text="Automatically import from watch folder" FontSize="13" VerticalAlignment="Center" />
-                                        <ToggleSwitch x:Name="SetWatchEnabledToggle" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" />
-                                    </Grid>
-
-                                    <Grid>
-                                        <TextBlock x:Name="SetStartPausedLabel" Text="Add new torrents in paused state" FontSize="13" VerticalAlignment="Center" />
-                                        <ToggleSwitch x:Name="SetStartPausedToggle" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" />
-                                    </Grid>
-
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="120" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="SetMaxRatioLabel" Text="Stop seeding at share ratio (0 = unlimited)" FontSize="13" VerticalAlignment="Center" />
-                                        <NumberBox x:Name="SetMaxRatioBox" Grid.Column="1" Minimum="0" Maximum="100" SmallChange="0.5" SpinButtonPlacementMode="Compact" />
-                                    </Grid>
-
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="120" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="SetMaxSeedMinsLabel" Text="Stop seeding after minutes (0 = unlimited)" FontSize="13" VerticalAlignment="Center" />
-                                        <NumberBox x:Name="SetMaxSeedMinsBox" Grid.Column="1" Minimum="0" Maximum="999999" SmallChange="30" SpinButtonPlacementMode="Compact" />
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Card 2: Speed & Alternative Limits -->
-                            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
-                                <StackPanel Spacing="10">
-                                    <TextBlock x:Name="SetSpeedHeader" Text="Speed Limits &amp; Scheduler" FontSize="14.5" FontWeight="SemiBold" />
-
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="130" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="SetGlobalDownLabel" Text="Global download limit (KiB/s, 0 = ∞)" FontSize="13" VerticalAlignment="Center" />
-                                        <NumberBox x:Name="SetGlobalDownBox" Grid.Column="1" Minimum="0" Maximum="1000000" SmallChange="256" SpinButtonPlacementMode="Compact" />
-                                    </Grid>
-
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="130" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="SetGlobalUpLabel" Text="Global upload limit (KiB/s, 0 = ∞)" FontSize="13" VerticalAlignment="Center" />
-                                        <NumberBox x:Name="SetGlobalUpBox" Grid.Column="1" Minimum="0" Maximum="1000000" SmallChange="128" SpinButtonPlacementMode="Compact" />
-                                    </Grid>
-
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="130" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="SetAltDownLabel" Text="Alternative download limit (KiB/s)" FontSize="13" VerticalAlignment="Center" />
-                                        <NumberBox x:Name="SetAltDownBox" Grid.Column="1" Minimum="0" Maximum="1000000" SmallChange="128" SpinButtonPlacementMode="Compact" />
-                                    </Grid>
-
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="130" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="SetAltUpLabel" Text="Alternative upload limit (KiB/s)" FontSize="13" VerticalAlignment="Center" />
-                                        <NumberBox x:Name="SetAltUpBox" Grid.Column="1" Minimum="0" Maximum="1000000" SmallChange="64" SpinButtonPlacementMode="Compact" />
-                                    </Grid>
-
-                                    <Grid>
-                                        <TextBlock x:Name="SetAltSchedLabel" Text="Schedule alternative limits automatically (UTC hours)" FontSize="13" VerticalAlignment="Center" />
-                                        <ToggleSwitch x:Name="SetAltSchedToggle" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" />
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Card 3: Connection & BitTorrent Protocol -->
-                            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
-                                <StackPanel Spacing="10">
-                                    <TextBlock x:Name="SetConnectionHeader" Text="Connection &amp; BitTorrent Protocol" FontSize="14.5" FontWeight="SemiBold" />
-
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="130" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="SetPortLabel" Text="Listening port (TCP &amp; uTP, restart applies)" FontSize="13" VerticalAlignment="Center" />
-                                        <NumberBox x:Name="SetPortBox" Grid.Column="1" Minimum="0" Maximum="65535" SpinButtonPlacementMode="Compact" />
-                                    </Grid>
-
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="130" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="SetMaxPeersLabel" Text="Max peers per torrent" FontSize="13" VerticalAlignment="Center" />
-                                        <NumberBox x:Name="SetMaxPeersBox" Grid.Column="1" Minimum="8" Maximum="2000" SmallChange="16" SpinButtonPlacementMode="Compact" />
-                                    </Grid>
-
-                                    <Grid>
-                                        <TextBlock x:Name="SetUpnpLabel" Text="UPnP / NAT-PMP automatic port forwarding" FontSize="13" VerticalAlignment="Center" />
-                                        <ToggleSwitch x:Name="SetUpnpToggle" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" />
-                                    </Grid>
-                                    <Grid>
-                                        <TextBlock x:Name="SetDhtLabel" Text="Enable DHT (decentralized peer discovery)" FontSize="13" VerticalAlignment="Center" />
-                                        <ToggleSwitch x:Name="SetDhtToggle" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" />
-                                    </Grid>
-                                    <Grid>
-                                        <TextBlock x:Name="SetUtpLabel" Text="Enable uTP (Micro Transport Protocol)" FontSize="13" VerticalAlignment="Center" />
-                                        <ToggleSwitch x:Name="SetUtpToggle" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" />
-                                    </Grid>
-                                    <Grid>
-                                        <TextBlock x:Name="SetLsdLabel" Text="Enable Local Service Discovery (LSD)" FontSize="13" VerticalAlignment="Center" />
-                                        <ToggleSwitch x:Name="SetLsdToggle" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" />
-                                    </Grid>
-
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="200" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="SetProxyLabel" Grid.Column="0" Text="SOCKS5 Proxy URL" FontSize="13" VerticalAlignment="Center" />
-                                        <TextBox x:Name="SetProxyBox" Grid.Column="1" PlaceholderText="socks5://user:pass@host:1080" />
-                                    </Grid>
-
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="200" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="SetBlocklistLabel" Grid.Column="0" Text="IP Blocklist URL" FontSize="13" VerticalAlignment="Center" />
-                                        <TextBox x:Name="SetBlocklistBox" Grid.Column="1" PlaceholderText="https://..." />
-                                    </Grid>
-
-                                    <Grid>
-                                        <TextBlock x:Name="SetRssAutoLabel" Text="Enable RSS background auto-downloading" FontSize="13" VerticalAlignment="Center" />
-                                        <ToggleSwitch x:Name="SetRssAutoToggle" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" />
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Card 3B: Trackers Management (Editable Global Default Trackers) -->
-                            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
-                                <StackPanel Spacing="10">
-                                    <TextBlock x:Name="SetTrackersHeader" Text="Trackers" FontSize="14.5" FontWeight="SemiBold" />
-                                    <TextBlock x:Name="SetTrackersDesc"
-                                               Text="Default trackers automatically appended to every new torrent or magnet link (one URL per line)."
-                                               FontSize="12"
-                                               TextWrapping="Wrap"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBox x:Name="SetDefaultTrackersBox"
-                                             AcceptsReturn="True"
-                                             Height="116"
-                                             TextWrapping="NoWrap"
-                                             ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                             ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                                             PlaceholderText="udp://tracker.opentrackr.org:1337/announce" />
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Button x:Name="SetLoadPublicTrackersBtn" Click="SetLoadPublicTrackersBtn_Click" Content="Add Recommended Public Trackers" />
-                                        <Button x:Name="SetApplyTrackersAllBtn" Click="SetApplyTrackersAllBtn_Click" Content="Apply to Existing Torrents" />
-                                        <TextBlock x:Name="SetTrackersFeedback" VerticalAlignment="Center" FontSize="12" Visibility="Collapsed" />
-                                    </StackPanel>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Card 4: Behavior & Windows 11 Integration -->
-                            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
-                                <StackPanel Spacing="10">
-                                    <TextBlock x:Name="SetBehaviorHeader" Text="Windows Integration &amp; Language" FontSize="14.5" FontWeight="SemiBold" />
-
-                                    <Grid>
-                                        <TextBlock x:Name="SetLanguageLabel" Text="Language" FontSize="13" VerticalAlignment="Center" />
-                                        <ComboBox x:Name="SetLanguageBox" Width="210" HorizontalAlignment="Right" SelectionChanged="SetLanguageBox_SelectionChanged" />
-                                    </Grid>
-
-                                    <Grid>
-                                        <TextBlock x:Name="SetStartupLabel" Text="Launch Sator on Windows sign-in" FontSize="13" VerticalAlignment="Center" />
-                                        <ToggleSwitch x:Name="SetStartupToggle" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" Toggled="SetStartupToggle_Toggled" />
-                                    </Grid>
-
-                                    <Grid>
-                                        <TextBlock x:Name="SetCloseToTrayLabel" Text="Minimize to System Tray on close" FontSize="13" VerticalAlignment="Center" />
-                                        <ToggleSwitch x:Name="SetCloseToTrayToggle" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" />
-                                    </Grid>
-
-                                    <Grid>
-                                        <TextBlock x:Name="SetConfirmDeleteLabel" Text="Confirm before removing torrents" FontSize="13" VerticalAlignment="Center" />
-                                        <ToggleSwitch x:Name="SetConfirmDeleteToggle" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" />
-                                    </Grid>
-
-                                    <Grid>
-                                        <TextBlock x:Name="SetNotifyLabel" Text="Notify when a download completes" FontSize="13" VerticalAlignment="Center" />
-                                        <ToggleSwitch x:Name="SetNotifyToggle" HorizontalAlignment="Right" OnContent="" OffContent="" MinWidth="0" />
-                                    </Grid>
-
-                                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
-                                        <Button x:Name="RegisterAssocBtn" Click="RegisterAssocBtn_Click" Content="Associate .torrent &amp; magnet: links" />
-                                        <Button x:Name="SaveSettingsBtn" Style="{ThemeResource AccentButtonStyle}" Click="SaveSettingsBtn_Click" Content="Save Settings" />
-                                        <TextBlock x:Name="SettingsSavedHint" VerticalAlignment="Center" FontSize="12" Visibility="Collapsed" />
-                                    </StackPanel>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Card 5: Appearance & Personalization (Sator Supporter — Cosmetic Only) -->
-                            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
-                                <StackPanel x:Name="SettingsAppearanceHost" Spacing="10" />
-                            </Border>
-                            </StackPanel>
-                        </Grid>
-                    </ScrollViewer>
+                    <!-- ==================== SECONDARY PAGES (LAZY USERCONTROLS) ==================== -->
+                    <!-- RssPageView, SpeedPageView, LogPageView, SettingsPageView are instantiated on first visit -->
+                    <Grid x:Name="SecondaryPagesHost" Grid.Row="0" Visibility="Collapsed" />
 
                     <!-- ==================== PERSISTENT WINDOWS 11 STATUS BAR ==================== -->
                     <Border x:Name="StatusBarBorder"

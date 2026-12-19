@@ -175,7 +175,7 @@ impl SatorEngine {
                 .tcp_nodelay(true)
                 .pool_max_idle_per_host(2)
                 .pool_idle_timeout(Duration::from_secs(30))
-                .user_agent("Sator/1.0.2")
+                .user_agent("Sator/1.0.3")
                 .build()
                 .unwrap_or_else(|_| reqwest::Client::new())
         })
@@ -2423,7 +2423,7 @@ fn build_session_options(
         runtime_worker_threads: Some(2),
         disable_local_service_discovery: !cfg.enable_lsd,
         ipv4_only: cfg.ipv4_only,
-        client_name_and_version: Some("Sator 1.0.2".to_string()),
+        client_name_and_version: Some("Sator 1.0.3".to_string()),
         ..Default::default()
     }
 }

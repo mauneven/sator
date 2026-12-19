@@ -305,10 +305,10 @@ public sealed partial class MainWindow
     private void UpdateAccentButtons()
     {
         ApplyAccentToButton(AddMagnetBtn);
-        if (_emptyStateLoaded) ApplyAccentToButton(EmptyAddMagnetBtn);
-        if (_inspectorContentLoaded) ApplyAccentToButton(FilesApplyBtn);
-        if (_rssPageLoaded) ApplyAccentToButton(RssAddFeedBtn);
-        if (_settingsPageLoaded) ApplyAccentToButton(SaveSettingsBtn);
+        ApplyAccentToButton(EmptyAddMagnetBtn);
+        ApplyAccentToButton(FilesApplyBtn);
+        if (_rssPage is not null) ApplyAccentToButton(_rssPage.AddFeedBtn);
+        if (_settingsPage is not null) ApplyAccentToButton(_settingsPage.SaveButton);
     }
 
     private void ApplyAccentToButton(Button? btn)
@@ -416,15 +416,16 @@ public sealed partial class MainWindow
 
     private void BuildSettingsAppearanceSection()
     {
-        if (_isWindowClosed || !_settingsPageLoaded || SettingsAppearanceHost is null) return;
+        if (_isWindowClosed || _settingsPage is null) return;
+        var host = _settingsPage.AppearanceHost;
         _appearanceBuilt = true;
-        SettingsAppearanceHost.Children.Clear();
+        host.Children.Clear();
         bool unlocked = _supporterStore.IsSupporter;
         bool dark = IsDarkTheme;
         var active = _personalization;
         var accentColor = _cachedAccentColor;
 
-        SettingsAppearanceHost.Children.Add(new TextBlock
+        host.Children.Add(new TextBlock
         {
             Text = L10n.Get("pers_title"),
             FontSize = 15,
@@ -488,7 +489,7 @@ public sealed partial class MainWindow
             bGrid.Children.Add(unlockBtn);
         }
         banner.Child = bGrid;
-        SettingsAppearanceHost.Children.Add(banner);
+        host.Children.Add(banner);
 
         // 2. Theme Mode — Visual Preview Tiles (always clickable for instant Live Preview!)
         var themeGrid = new Grid { ColumnSpacing = 8 };
@@ -521,7 +522,7 @@ public sealed partial class MainWindow
         Grid.SetColumn(oledTile, 1);
         themeGrid.Children.Add(sysTile);
         themeGrid.Children.Add(oledTile);
-        SettingsAppearanceHost.Children.Add(MakeAppearanceSection(L10n.Get("pers_theme_mode"), themeGrid));
+        host.Children.Add(MakeAppearanceSection(L10n.Get("pers_theme_mode"), themeGrid));
 
         // 3. Window Material — 4 Visual Surface Tiles
         var matGrid = new Grid { ColumnSpacing = 8 };
@@ -550,7 +551,7 @@ public sealed partial class MainWindow
             Grid.SetColumn(tile, i);
             matGrid.Children.Add(tile);
         }
-        SettingsAppearanceHost.Children.Add(MakeAppearanceSection(L10n.Get("pers_backdrop"), matGrid));
+        host.Children.Add(MakeAppearanceSection(L10n.Get("pers_backdrop"), matGrid));
 
         // 4. Accent Color Swatches (dark #18181B selection ring in Light Mode, crisp white in Dark/OLED)
         var swatchBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
@@ -601,7 +602,7 @@ public sealed partial class MainWindow
             };
             swatchBar.Children.Add(swBtn);
         }
-        SettingsAppearanceHost.Children.Add(MakeSettingsRow(L10n.Get("pers_accent"), swatchBar));
+        host.Children.Add(MakeSettingsRow(L10n.Get("pers_accent"), swatchBar));
 
         // 5. Progress Bar Style — 4 Visual Progress Preview Tiles
         var progGrid = new Grid { ColumnSpacing = 8 };
@@ -630,7 +631,7 @@ public sealed partial class MainWindow
             Grid.SetColumn(tile, i);
             progGrid.Children.Add(tile);
         }
-        SettingsAppearanceHost.Children.Add(MakeAppearanceSection(L10n.Get("pers_prog_style"), progGrid));
+        host.Children.Add(MakeAppearanceSection(L10n.Get("pers_prog_style"), progGrid));
 
         // 6. Speed Graph Palette — 4 Dual-Color Swatch Tiles
         var palGrid = new Grid { ColumnSpacing = 8 };
@@ -659,7 +660,7 @@ public sealed partial class MainWindow
             Grid.SetColumn(tile, i);
             palGrid.Children.Add(tile);
         }
-        SettingsAppearanceHost.Children.Add(MakeAppearanceSection(L10n.Get("pers_chart_palette"), palGrid));
+        host.Children.Add(MakeAppearanceSection(L10n.Get("pers_chart_palette"), palGrid));
 
         // 7. Transfer Row Density — 2 Visual Density Tiles
         var densGrid = new Grid { ColumnSpacing = 8 };
@@ -692,7 +693,7 @@ public sealed partial class MainWindow
         Grid.SetColumn(comfyTile, 1);
         densGrid.Children.Add(compactTile);
         densGrid.Children.Add(comfyTile);
-        SettingsAppearanceHost.Children.Add(MakeAppearanceSection(L10n.Get("pers_density"), densGrid));
+        host.Children.Add(MakeAppearanceSection(L10n.Get("pers_density"), densGrid));
 
         // 8. Colored Status Badges Toggle
         var badgeToggle = new ToggleSwitch
@@ -707,7 +708,7 @@ public sealed partial class MainWindow
             if (badgeToggle.IsOn != _personalization.StatusBadges)
                 await ApplyOrPreviewPersonalizationAsync(_personalization with { StatusBadges = badgeToggle.IsOn });
         };
-        SettingsAppearanceHost.Children.Add(MakeSettingsRow(L10n.Get("pers_status_badges"), badgeToggle));
+        host.Children.Add(MakeSettingsRow(L10n.Get("pers_status_badges"), badgeToggle));
     }
 
     private async Task<bool> ShowSupporterModalAsync()

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Sator.Views.RssPageView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    AutomationProperties.AutomationId="RssPage">
+
+    <Grid Padding="18,14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock x:Name="RssPageTitle" Text="RSS Reader &amp; Auto-Downloader" FontSize="20" FontWeight="SemiBold" />
+                <TextBlock x:Name="RssPageSubtitle" Text="Subscribe to torrent RSS/Atom feeds and automate downloads with filter rules." FontSize="12.5" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button x:Name="RssAddFeedBtn" Style="{ThemeResource AccentButtonStyle}" Click="RssAddFeedBtn_Click" Content="Add Feed" />
+                <Button x:Name="RssRefreshAllBtn" Click="RssRefreshAllBtn_Click" Content="Refresh All" />
+                <Button x:Name="RssAddRuleBtn" Click="RssAddRuleBtn_Click" Content="Add Rule" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnSpacing="14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="260" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: Feeds & Rules -->
+            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="12">
+                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="10">
+                        <StackPanel Spacing="6">
+                            <TextBlock x:Name="RssFeedsHeader" Text="Feeds" FontSize="13" FontWeight="SemiBold" />
+                            <StackPanel x:Name="RssFeedsList" Spacing="4" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="10">
+                        <StackPanel Spacing="6">
+                            <TextBlock x:Name="RssRulesHeader" Text="Auto-Download Rules" FontSize="13" FontWeight="SemiBold" />
+                            <StackPanel x:Name="RssRulesList" Spacing="4" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Right: Feed Articles -->
+            <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="RssArticlesList" Spacing="6" />
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

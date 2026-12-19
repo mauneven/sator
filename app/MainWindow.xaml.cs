@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Sator.Views;
 using System.Diagnostics;
 using System.IO;
 using System.Numerics;
@@ -80,17 +81,11 @@ public sealed partial class MainWindow : Window
     private bool _isProcessingExternalQueue;
     private bool _isWindowClosed;
 
-    // Lazy x:Load="False" subtree realization flags
-    private bool _emptyStateLoaded;
-    private bool _inspectorGeneralLoaded;
-    private bool _inspectorTrackersLoaded;
-    private bool _inspectorPeersLoaded;
-    private bool _inspectorContentLoaded;
-    private bool _inspectorSpeedLoaded;
-    private bool _rssPageLoaded;
-    private bool _speedPageLoaded;
-    private bool _logPageLoaded;
-    private bool _settingsPageLoaded;
+    // Lazy secondary page UserControls (instantiated on first visit — zero XAML parsed at startup)
+    private RssPageView? _rssPage;
+    private SpeedPageView? _speedPage;
+    private LogPageView? _logPage;
+    private SettingsPageView? _settingsPage;
 
     private const int SW_SHOW = 5;
     private const int SW_RESTORE = 9;
@@ -411,101 +406,64 @@ public sealed partial class MainWindow : Window
         };
     }
 
-    // ==================== LAZY x:Load="False" SUBTREE REALIZATION ====================
+    // ==================== LAZY SECONDARY PAGE USERCONTROLS ====================
 
-    private void EnsureEmptyStateLoaded()
+    private RssPageView EnsureRssPageLoaded()
     {
-        if (_emptyStateLoaded) return;
-        _emptyStateLoaded = true;
-        _ = RootGrid.FindName(nameof(EmptyTransfersState));
-        ApplyEmptyStateLocalization();
-        ApplyAccentToButton(EmptyAddMagnetBtn);
+        if (_rssPage is not null) return _rssPage;
+        var page = new RssPageView { Visibility = Visibility.Collapsed };
+        page.AddFeedClicked += RssAddFeedBtn_Click;
+        page.RefreshAllClicked += RssRefreshAllBtn_Click;
+        page.AddRuleClicked += RssAddRuleBtn_Click;
+        page.ApplyLocalization();
+        ApplyAccentToButton(page.AddFeedBtn);
+        SecondaryPagesHost.Children.Add(page);
+        _rssPage = page;
+        return page;
     }
 
-    private void EnsureInspectorGeneralLoaded()
+    private SpeedPageView EnsureSpeedPageLoaded()
     {
-        if (_inspectorGeneralLoaded) return;
-        _inspectorGeneralLoaded = true;
-        _ = RootGrid.FindName(nameof(InspectorGeneralView));
-        _piecesMap ??= new PiecesMapControl();
-        PiecesMapHost.Child = _piecesMap;
-        PiecesLabel.Text = L10n.Get("gen_pieces");
-    }
-
-    private void EnsureInspectorTrackersLoaded()
-    {
-        if (_inspectorTrackersLoaded) return;
-        _inspectorTrackersLoaded = true;
-        _ = RootGrid.FindName(nameof(InspectorTrackersView));
-        AddTrackerInlineBtn.Content = L10n.Get("btn_add_tracker");
-        CopyMagnetInlineBtn.Content = L10n.Get("ctx_copy_magnet");
-    }
-
-    private void EnsureInspectorPeersLoaded()
-    {
-        if (_inspectorPeersLoaded) return;
-        _inspectorPeersLoaded = true;
-        _ = RootGrid.FindName(nameof(InspectorPeersView));
-    }
-
-    private void EnsureInspectorContentLoaded()
-    {
-        if (_inspectorContentLoaded) return;
-        _inspectorContentLoaded = true;
-        _ = RootGrid.FindName(nameof(InspectorContentView));
-        FilesSelectAllBtn.Content = L10n.Get("btn_select_all");
-        FilesSelectNoneBtn.Content = L10n.Get("btn_select_none");
-        FilesApplyBtn.Content = L10n.Get("btn_apply_selection");
-        ApplyAccentToButton(FilesApplyBtn);
-    }
-
-    private void EnsureInspectorSpeedLoaded()
-    {
-        if (_inspectorSpeedLoaded) return;
-        _inspectorSpeedLoaded = true;
-        _ = RootGrid.FindName(nameof(InspectorSpeedView));
-        _inspectorSpeedChart ??= new SpeedChartControl();
-        InspectorSpeedChartHost.Child = _inspectorSpeedChart;
-    }
-
-    private void EnsureRssPageLoaded()
-    {
-        if (_rssPageLoaded) return;
-        _rssPageLoaded = true;
-        _ = RootGrid.FindName(nameof(RssPage));
-        ApplyRssPageLocalization();
-        ApplyAccentToButton(RssAddFeedBtn);
-    }
-
-    private void EnsureSpeedPageLoaded()
-    {
-        if (_speedPageLoaded) return;
-        _speedPageLoaded = true;
-        _ = RootGrid.FindName(nameof(SpeedPage));
+        if (_speedPage is not null) return _speedPage;
+        var page = new SpeedPageView { Visibility = Visibility.Collapsed };
         _fullSpeedChart ??= new SpeedChartControl();
-        FullSpeedChartHost.Child = _fullSpeedChart;
-        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(SpeedCardDownVal, FontNumeralAlignment.Tabular);
-        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(SpeedCardUpVal, FontNumeralAlignment.Tabular);
-        ApplySpeedPageLocalization();
+        page.ChartHost.Child = _fullSpeedChart;
+        page.ApplyLocalization();
+        SecondaryPagesHost.Children.Add(page);
+        _speedPage = page;
+        return page;
     }
 
-    private void EnsureLogPageLoaded()
+    private LogPageView EnsureLogPageLoaded()
     {
-        if (_logPageLoaded) return;
-        _logPageLoaded = true;
-        _ = RootGrid.FindName(nameof(LogPage));
-        ApplyLogPageLocalization();
+        if (_logPage is not null) return _logPage;
+        var page = new LogPageView { Visibility = Visibility.Collapsed };
+        page.ClearLogsClicked += ClearLogsBtn_Click;
+        page.ApplyLocalization();
+        SecondaryPagesHost.Children.Add(page);
+        _logPage = page;
+        return page;
     }
 
-    private void EnsureSettingsPageLoaded()
+    private SettingsPageView EnsureSettingsPageLoaded()
     {
-        if (_settingsPageLoaded) return;
-        _settingsPageLoaded = true;
-        _ = RootGrid.FindName(nameof(SettingsPage));
-        SetTrackersFeedback.Foreground = ThemeGreenBrush;
-        SettingsSavedHint.Foreground = ThemeGreenBrush;
-        ApplySettingsPageLocalization();
-        ApplyAccentToButton(SaveSettingsBtn);
+        if (_settingsPage is not null) return _settingsPage;
+        var page = new SettingsPageView { Visibility = Visibility.Collapsed };
+        page.BrowseSaveClicked += SetBrowseSaveBtn_Click;
+        page.BrowseWatchClicked += SetBrowseWatchBtn_Click;
+        page.LoadPublicTrackersClicked += SetLoadPublicTrackersBtn_Click;
+        page.ApplyTrackersAllClicked += SetApplyTrackersAllBtn_Click;
+        page.LanguageSelectionChanged += SetLanguageBox_SelectionChanged;
+        page.StartupToggled += SetStartupToggle_Toggled;
+        page.RegisterAssocClicked += RegisterAssocBtn_Click;
+        page.SaveSettingsClicked += SaveSettingsBtn_Click;
+        page.TrackersFeedback.Foreground = ThemeGreenBrush;
+        page.SavedHint.Foreground = ThemeGreenBrush;
+        page.ApplyLocalization();
+        ApplyAccentToButton(page.SaveButton);
+        SecondaryPagesHost.Children.Add(page);
+        _settingsPage = page;
+        return page;
     }
 
     private void InitSystemTray()
@@ -556,7 +514,7 @@ public sealed partial class MainWindow : Window
                 InspectorPane.Visibility = _inspectorVisible ? Visibility.Visible : Visibility.Collapsed;
             }
 
-            if (_settingsInitialized && _settingsPageLoaded)
+            if (_settingsInitialized && _settingsPage is not null)
                 LoadSettingsIntoControls();
 
             _engineReady = true;
@@ -749,10 +707,10 @@ public sealed partial class MainWindow : Window
         TitleBrandText.Foreground = ThemeTextPrimaryBrush;
         StatusDownText.Foreground = ThemeSkyBrush;
         StatusUpText.Foreground = ThemeGreenBrush;
-        if (_settingsPageLoaded)
+        if (_settingsPage is not null)
         {
-            SetTrackersFeedback.Foreground = ThemeGreenBrush;
-            SettingsSavedHint.Foreground = ThemeGreenBrush;
+            _settingsPage.TrackersFeedback.Foreground = ThemeGreenBrush;
+            _settingsPage.SavedHint.Foreground = ThemeGreenBrush;
         }
 
         if (_snapshot is not null)
@@ -1303,15 +1261,7 @@ public sealed partial class MainWindow : Window
     {
         var items = GetFilteredAndSortedTorrents();
         bool hasItems = items.Count > 0;
-        if (!hasItems)
-        {
-            EnsureEmptyStateLoaded();
-            EmptyTransfersState.Visibility = Visibility.Visible;
-        }
-        else if (_emptyStateLoaded)
-        {
-            EmptyTransfersState.Visibility = Visibility.Collapsed;
-        }
+        EmptyTransfersState.Visibility = hasItems ? Visibility.Collapsed : Visibility.Visible;
 
         if (_selectedTorrentId.HasValue && !items.Any(t => t.Id == _selectedTorrentId.Value))
         {
@@ -1947,11 +1897,11 @@ public sealed partial class MainWindow : Window
 
     private void CollapseAllInspectorViews()
     {
-        if (_inspectorGeneralLoaded) InspectorGeneralView.Visibility = Visibility.Collapsed;
-        if (_inspectorTrackersLoaded) InspectorTrackersView.Visibility = Visibility.Collapsed;
-        if (_inspectorPeersLoaded) InspectorPeersView.Visibility = Visibility.Collapsed;
-        if (_inspectorContentLoaded) InspectorContentView.Visibility = Visibility.Collapsed;
-        if (_inspectorSpeedLoaded) InspectorSpeedView.Visibility = Visibility.Collapsed;
+        InspectorGeneralView.Visibility = Visibility.Collapsed;
+        InspectorTrackersView.Visibility = Visibility.Collapsed;
+        InspectorPeersView.Visibility = Visibility.Collapsed;
+        InspectorContentView.Visibility = Visibility.Collapsed;
+        InspectorSpeedView.Visibility = Visibility.Collapsed;
     }
 
     private void EnsureGeneralKvRowsBuilt()
@@ -2006,7 +1956,11 @@ public sealed partial class MainWindow : Window
         {
             InspectorEmptyHint.Visibility = Visibility.Collapsed;
             CollapseAllInspectorViews();
-            EnsureInspectorSpeedLoaded();
+            if (_inspectorSpeedChart is null)
+            {
+                _inspectorSpeedChart = new SpeedChartControl();
+                InspectorSpeedChartHost.Child = _inspectorSpeedChart;
+            }
             InspectorSpeedView.Visibility = Visibility.Visible;
             RefreshCharts();
             return;
@@ -2038,7 +1992,11 @@ public sealed partial class MainWindow : Window
 
         if (_inspectorTab == "general")
         {
-            EnsureInspectorGeneralLoaded();
+            if (_piecesMap is null)
+            {
+                _piecesMap = new PiecesMapControl();
+                PiecesMapHost.Child = _piecesMap;
+            }
             InspectorGeneralView.Visibility = Visibility.Visible;
             if (inspectorTorrentChanged) AnimateInspectorActiveView();
 
@@ -2060,7 +2018,6 @@ public sealed partial class MainWindow : Window
         }
         else if (_inspectorTab == "trackers")
         {
-            EnsureInspectorTrackersLoaded();
             InspectorTrackersView.Visibility = Visibility.Visible;
             if (inspectorTorrentChanged) AnimateInspectorActiveView();
 
@@ -2119,7 +2076,6 @@ public sealed partial class MainWindow : Window
         }
         else if (_inspectorTab == "peers")
         {
-            EnsureInspectorPeersLoaded();
             InspectorPeersView.Visibility = Visibility.Visible;
             if (inspectorTorrentChanged) AnimateInspectorActiveView();
 
@@ -2161,7 +2117,6 @@ public sealed partial class MainWindow : Window
         }
         else if (_inspectorTab == "content")
         {
-            EnsureInspectorContentLoaded();
             InspectorContentView.Visibility = Visibility.Visible;
             if (inspectorTorrentChanged) AnimateInspectorActiveView();
 
@@ -2248,38 +2203,40 @@ public sealed partial class MainWindow : Window
         if (_snapshot is null || _isWindowHiddenOrMinimized) return;
         bool dark = IsDarkTheme;
         var (downC, upC) = GetSpeedChartColors();
-        if (_activePage == "transfers" && _inspectorVisible && _inspectorTab == "speed" && _inspectorSpeedLoaded)
-            _inspectorSpeedChart?.UpdateData(_snapshot.SpeedHistory, downC, upC, dark);
-        if (_activePage == "speed" && _speedPageLoaded)
+        if (_activePage == "transfers" && _inspectorVisible && _inspectorTab == "speed" && _inspectorSpeedChart is not null)
+            _inspectorSpeedChart.UpdateData(_snapshot.SpeedHistory, downC, upC, dark);
+        if (_activePage == "speed" && _speedPage is not null)
             _fullSpeedChart?.UpdateData(_snapshot.SpeedHistory, downC, upC, dark);
     }
 
     private void UpdateSpeedPage(EngineSnapshotDto snap)
     {
-        if (!_speedPageLoaded) return;
+        var page = _speedPage;
+        if (page is null) return;
         var s = snap.Session;
         _numAnim.AnimateTo("speed_card_down", s.DownSpeedBps, v =>
         {
-            SpeedCardDownVal.Text = TorrentFormatHelper.FormatSpeed((ulong)Math.Max(0, Math.Round(v)));
+            page.DownVal.Text = TorrentFormatHelper.FormatSpeed((ulong)Math.Max(0, Math.Round(v)));
         }, durationMs: 420, epsilon: 16);
-        SpeedCardDownTotal.Text = $"{L10n.Get("speed_session")}: {TorrentFormatHelper.FormatBytes(s.TotalDownloadedBytes)}";
+        page.DownTotal.Text = $"{L10n.Get("speed_session")}: {TorrentFormatHelper.FormatBytes(s.TotalDownloadedBytes)}";
         _numAnim.AnimateTo("speed_card_up", s.UpSpeedBps, v =>
         {
-            SpeedCardUpVal.Text = TorrentFormatHelper.FormatSpeed((ulong)Math.Max(0, Math.Round(v)));
+            page.UpVal.Text = TorrentFormatHelper.FormatSpeed((ulong)Math.Max(0, Math.Round(v)));
         }, durationMs: 420, epsilon: 16);
-        SpeedCardUpTotal.Text = $"{L10n.Get("speed_session")}: {TorrentFormatHelper.FormatBytes(s.TotalUploadedBytes)}";
-        SpeedCardPeersVal.Text = (s.PeersLiveTcp + s.PeersLiveUtp).ToString();
-        SpeedCardPeersDetail.Text = $"TCP {s.PeersLiveTcp} · uTP {s.PeersLiveUtp}";
-        SpeedCardDhtVal.Text = $"{s.DhtNodes} {L10n.Get("speed_nodes")}";
-        SpeedCardUptimeVal.Text = TorrentFormatHelper.FormatDuration(s.UptimeSecs);
+        page.UpTotal.Text = $"{L10n.Get("speed_session")}: {TorrentFormatHelper.FormatBytes(s.TotalUploadedBytes)}";
+        page.PeersVal.Text = (s.PeersLiveTcp + s.PeersLiveUtp).ToString();
+        page.PeersDetail.Text = $"TCP {s.PeersLiveTcp} · uTP {s.PeersLiveUtp}";
+        page.DhtVal.Text = $"{s.DhtNodes} {L10n.Get("speed_nodes")}";
+        page.UptimeVal.Text = TorrentFormatHelper.FormatDuration(s.UptimeSecs);
         RefreshCharts();
     }
 
     private void RefreshRssPage()
     {
-        if (!_engineReady || !_rssPageLoaded) return;
+        var page = _rssPage;
+        if (!_engineReady || page is null) return;
         var state = CoreBridge.GetRssState();
-        RssFeedsList.Children.Clear();
+        page.FeedsList.Children.Clear();
         foreach (var feed in state.Feeds)
         {
             bool sel = _selectedRssFeedId == feed.Id || (_selectedRssFeedId is null && state.Feeds[0].Id == feed.Id);
@@ -2307,13 +2264,13 @@ public sealed partial class MainWindow : Window
             Grid.SetColumn(del, 1);
             row.Children.Add(btn);
             row.Children.Add(del);
-            RssFeedsList.Children.Add(row);
+            page.FeedsList.Children.Add(row);
         }
 
         if (state.Feeds.Count == 0)
-            RssFeedsList.Children.Add(new TextBlock { Text = L10n.Get("rss_no_feeds"), FontSize = 12, Foreground = ThemeTextSecondaryBrush });
+            page.FeedsList.Children.Add(new TextBlock { Text = L10n.Get("rss_no_feeds"), FontSize = 12, Foreground = ThemeTextSecondaryBrush });
 
-        RssRulesList.Children.Clear();
+        page.RulesList.Children.Clear();
         foreach (var rule in state.Rules)
         {
             var row = new Grid { ColumnSpacing = 6 };
@@ -2325,12 +2282,12 @@ public sealed partial class MainWindow : Window
             del.Click += (_, _) => { CoreBridge.RemoveRssRule(rid); RefreshRssPage(); };
             Grid.SetColumn(del, 1);
             row.Children.Add(del);
-            RssRulesList.Children.Add(row);
+            page.RulesList.Children.Add(row);
         }
         if (state.Rules.Count == 0)
-            RssRulesList.Children.Add(new TextBlock { Text = L10n.Get("rss_no_rules"), FontSize = 12, Foreground = ThemeTextSecondaryBrush });
+            page.RulesList.Children.Add(new TextBlock { Text = L10n.Get("rss_no_rules"), FontSize = 12, Foreground = ThemeTextSecondaryBrush });
 
-        RssArticlesList.Children.Clear();
+        page.ArticlesList.Children.Clear();
         var activeFeed = state.Feeds.FirstOrDefault(f => f.Id == _selectedRssFeedId) ?? state.Feeds.FirstOrDefault();
         if (activeFeed is not null)
         {
@@ -2353,23 +2310,24 @@ public sealed partial class MainWindow : Window
                 Grid.SetColumn(dlBtn, 1);
                 card.Children.Add(meta);
                 card.Children.Add(dlBtn);
-                RssArticlesList.Children.Add(card);
+                page.ArticlesList.Children.Add(card);
             }
         }
-        if (RssArticlesList.Children.Count == 0)
-            RssArticlesList.Children.Add(new TextBlock { Text = L10n.Get("rss_no_articles"), FontSize = 12.5, Foreground = ThemeTextSecondaryBrush });
+        if (page.ArticlesList.Children.Count == 0)
+            page.ArticlesList.Children.Add(new TextBlock { Text = L10n.Get("rss_no_articles"), FontSize = 12.5, Foreground = ThemeTextSecondaryBrush });
     }
 
     private void RefreshLogPage()
     {
-        if (!_engineReady || !_logPageLoaded) return;
+        var page = _logPage;
+        if (!_engineReady || page is null) return;
         var logs = CoreBridge.GetLogs();
         ulong lastTs = logs.Count > 0 ? logs[^1].TimestampUnixMs : 0;
         string sig = $"{logs.Count}|{lastTs}|{IsDarkTheme}";
         if (sig == _lastLogSig) return;
         _lastLogSig = sig;
 
-        LogEntriesList.Children.Clear();
+        page.EntriesList.Children.Clear();
         foreach (var entry in logs.AsEnumerable().Reverse().Take(150))
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
@@ -2388,7 +2346,7 @@ public sealed partial class MainWindow : Window
                 Foreground = entry.Level == "warn" ? ThemeAmberBrush : (entry.Level == "error" ? ThemeRedBrush : ThemeSkyBrush)
             });
             row.Children.Add(new TextBlock { Text = entry.Message, FontSize = 12, Foreground = ThemeTextPrimaryBrush, TextWrapping = TextWrapping.Wrap });
-            LogEntriesList.Children.Add(row);
+            page.EntriesList.Children.Add(row);
         }
     }
 
@@ -2399,24 +2357,27 @@ public sealed partial class MainWindow : Window
         if (_activePage == page) return;
         _activePage = page;
 
-        // Realize target x:Load="False" page lazily on first visit
+        // Lazily instantiate target page UserControl on first visit
         if (page == "rss") EnsureRssPageLoaded();
         else if (page == "speed") EnsureSpeedPageLoaded();
         else if (page == "log") EnsureLogPageLoaded();
         else if (page == "settings") EnsureSettingsPageLoaded();
 
-        TransfersPage.Visibility = page == "transfers" ? Visibility.Visible : Visibility.Collapsed;
-        if (_rssPageLoaded) RssPage.Visibility = page == "rss" ? Visibility.Visible : Visibility.Collapsed;
-        if (_speedPageLoaded) SpeedPage.Visibility = page == "speed" ? Visibility.Visible : Visibility.Collapsed;
-        if (_logPageLoaded) LogPage.Visibility = page == "log" ? Visibility.Visible : Visibility.Collapsed;
-        if (_settingsPageLoaded) SettingsPage.Visibility = page == "settings" ? Visibility.Visible : Visibility.Collapsed;
+        bool isTransfers = page == "transfers";
+        TransfersPage.Visibility = isTransfers ? Visibility.Visible : Visibility.Collapsed;
+        SecondaryPagesHost.Visibility = isTransfers ? Visibility.Collapsed : Visibility.Visible;
+
+        if (_rssPage is not null) _rssPage.Visibility = page == "rss" ? Visibility.Visible : Visibility.Collapsed;
+        if (_speedPage is not null) _speedPage.Visibility = page == "speed" ? Visibility.Visible : Visibility.Collapsed;
+        if (_logPage is not null) _logPage.Visibility = page == "log" ? Visibility.Visible : Visibility.Collapsed;
+        if (_settingsPage is not null) _settingsPage.Visibility = page == "settings" ? Visibility.Visible : Visibility.Collapsed;
 
         UIElement activeEl = page switch
         {
-            "rss" => RssPage,
-            "speed" => SpeedPage,
-            "log" => LogPage,
-            "settings" => SettingsPage,
+            "rss" => _rssPage!,
+            "speed" => _speedPage!,
+            "log" => _logPage!,
+            "settings" => _settingsPage!,
             _ => TransfersPage
         };
         AnimateFluentReveal(activeEl);
@@ -2470,57 +2431,62 @@ public sealed partial class MainWindow : Window
 
     private void PopulateLanguageComboBox()
     {
+        var page = _settingsPage;
+        if (page is null) return;
         _isLoadingSettings = true;
-        SetLanguageBox.Items.Clear();
+        page.LanguageBox.Items.Clear();
         int selIdx = 0;
         for (int i = 0; i < L10n.SupportedLanguages.Count; i++)
         {
             var lang = L10n.SupportedLanguages[i];
-            SetLanguageBox.Items.Add(new ComboBoxItem { Content = lang.NativeName, Tag = lang.Code });
+            page.LanguageBox.Items.Add(new ComboBoxItem { Content = lang.NativeName, Tag = lang.Code });
             if (lang.Code == L10n.Lang) selIdx = i;
         }
-        SetLanguageBox.SelectedIndex = selIdx;
+        page.LanguageBox.SelectedIndex = selIdx;
         _isLoadingSettings = false;
     }
 
     private void LoadSettingsIntoControls()
     {
+        var page = _settingsPage;
+        if (page is null) return;
         _isLoadingSettings = true;
-        SetSavePathBox.Text = _settings.DefaultSavePath;
-        SetWatchFolderBox.Text = _settings.WatchFolder;
-        SetWatchEnabledToggle.IsOn = _settings.WatchFolderEnabled;
-        SetStartPausedToggle.IsOn = _settings.StartPaused;
-        SetMaxRatioBox.Value = _settings.MaxRatio;
-        SetMaxSeedMinsBox.Value = _settings.MaxSeedingMinutes;
+        page.SavePathBox.Text = _settings.DefaultSavePath;
+        page.WatchFolderBox.Text = _settings.WatchFolder;
+        page.WatchEnabledToggle.IsOn = _settings.WatchFolderEnabled;
+        page.StartPausedToggle.IsOn = _settings.StartPaused;
+        page.MaxRatioBox.Value = _settings.MaxRatio;
+        page.MaxSeedMinsBox.Value = _settings.MaxSeedingMinutes;
 
-        SetGlobalDownBox.Value = _settings.GlobalDownLimitKib;
-        SetGlobalUpBox.Value = _settings.GlobalUpLimitKib;
-        SetAltDownBox.Value = _settings.AltDownLimitKib;
-        SetAltUpBox.Value = _settings.AltUpLimitKib;
-        SetAltSchedToggle.IsOn = _settings.AltScheduleEnabled;
+        page.GlobalDownBox.Value = _settings.GlobalDownLimitKib;
+        page.GlobalUpBox.Value = _settings.GlobalUpLimitKib;
+        page.AltDownBox.Value = _settings.AltDownLimitKib;
+        page.AltUpBox.Value = _settings.AltUpLimitKib;
+        page.AltSchedToggle.IsOn = _settings.AltScheduleEnabled;
 
-        SetPortBox.Value = _settings.ListenPort;
-        SetMaxPeersBox.Value = _settings.MaxPeersPerTorrent;
-        SetUpnpToggle.IsOn = _settings.EnableUpnp;
-        SetDhtToggle.IsOn = _settings.EnableDht;
-        SetUtpToggle.IsOn = _settings.EnableUtp;
-        SetLsdToggle.IsOn = _settings.EnableLsd;
-        SetProxyBox.Text = _settings.SocksProxyUrl;
-        SetBlocklistBox.Text = _settings.BlocklistUrl;
-        SetRssAutoToggle.IsOn = _settings.RssAutoDownload;
-        SetDefaultTrackersBox.Text = string.Join(Environment.NewLine, _settings.DefaultTrackers ?? new List<string>());
+        page.PortBox.Value = _settings.ListenPort;
+        page.MaxPeersBox.Value = _settings.MaxPeersPerTorrent;
+        page.UpnpToggle.IsOn = _settings.EnableUpnp;
+        page.DhtToggle.IsOn = _settings.EnableDht;
+        page.UtpToggle.IsOn = _settings.EnableUtp;
+        page.LsdToggle.IsOn = _settings.EnableLsd;
+        page.ProxyBox.Text = _settings.SocksProxyUrl;
+        page.BlocklistBox.Text = _settings.BlocklistUrl;
+        page.RssAutoToggle.IsOn = _settings.RssAutoDownload;
+        page.DefaultTrackersBox.Text = string.Join(Environment.NewLine, _settings.DefaultTrackers ?? new List<string>());
 
-        SetCloseToTrayToggle.IsOn = _settings.CloseToTray;
-        SetConfirmDeleteToggle.IsOn = _settings.ConfirmOnDelete;
-        SetNotifyToggle.IsOn = _settings.NotifyOnComplete;
+        page.CloseToTrayToggle.IsOn = _settings.CloseToTray;
+        page.ConfirmDeleteToggle.IsOn = _settings.ConfirmOnDelete;
+        page.NotifyToggle.IsOn = _settings.NotifyOnComplete;
         _isLoadingSettings = false;
     }
 
     private async Task RefreshStartupToggleAsync()
     {
         var st = await StartupManager.GetStatusAsync();
+        if (_settingsPage is null || _isWindowClosed) return;
         _isLoadingSettings = true;
-        SetStartupToggle.IsOn = st.IsEnabled;
+        _settingsPage.StartupToggle.IsOn = st.IsEnabled;
         _isLoadingSettings = false;
     }
 
@@ -2613,6 +2579,8 @@ public sealed partial class MainWindow : Window
 
     private void SetLoadPublicTrackersBtn_Click(object sender, RoutedEventArgs e)
     {
+        var page = _settingsPage;
+        if (page is null) return;
         var recommended = new[]
         {
             "udp://tracker.opentrackr.org:1337/announce",
@@ -2623,17 +2591,19 @@ public sealed partial class MainWindow : Window
             "udp://tracker.moeking.me:6969/announce",
             "https://tracker.tamersunion.org:443/announce"
         };
-        var existing = SetDefaultTrackersBox.Text
+        var existing = page.DefaultTrackersBox.Text
             .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToList();
         foreach (var tr in recommended)
             if (!existing.Contains(tr, StringComparer.OrdinalIgnoreCase))
                 existing.Add(tr);
-        SetDefaultTrackersBox.Text = string.Join(Environment.NewLine, existing);
+        page.DefaultTrackersBox.Text = string.Join(Environment.NewLine, existing);
     }
 
     private async void SetApplyTrackersAllBtn_Click(object sender, RoutedEventArgs e)
     {
+        var page = _settingsPage;
+        if (page is null) return;
         SaveSettingsBtn_Click(sender, e);
         var (count, err) = await CoreBridge.ApplyDefaultTrackersToAllAsync();
         if (!string.IsNullOrWhiteSpace(err))
@@ -2641,8 +2611,8 @@ public sealed partial class MainWindow : Window
             await ShowMessageDialogAsync(L10n.Get("dlg_error_title"), err);
             return;
         }
-        SetTrackersFeedback.Text = $"{L10n.Get("set_trackers_applied")} ({count})";
-        SetTrackersFeedback.Visibility = Visibility.Visible;
+        page.TrackersFeedback.Text = $"{L10n.Get("set_trackers_applied")} ({count})";
+        page.TrackersFeedback.Visibility = Visibility.Visible;
         await PollEngineAsync();
     }
 
@@ -2684,15 +2654,15 @@ public sealed partial class MainWindow : Window
 
     private void AnimateInspectorActiveView()
     {
-        UIElement? view = _inspectorTab switch
+        UIElement view = _inspectorTab switch
         {
-            "trackers" => _inspectorTrackersLoaded ? InspectorTrackersView : null,
-            "peers" => _inspectorPeersLoaded ? InspectorPeersView : null,
-            "content" => _inspectorContentLoaded ? InspectorContentView : null,
-            "speed" => _inspectorSpeedLoaded ? InspectorSpeedView : null,
-            _ => _inspectorGeneralLoaded ? InspectorGeneralView : null
+            "trackers" => InspectorTrackersView,
+            "peers" => InspectorPeersView,
+            "content" => InspectorContentView,
+            "speed" => InspectorSpeedView,
+            _ => InspectorGeneralView
         };
-        if (view is not null && view.Visibility == Visibility.Visible)
+        if (view.Visibility == Visibility.Visible)
             AnimateFluentReveal(view);
     }
 
@@ -2767,19 +2737,19 @@ public sealed partial class MainWindow : Window
     private async void SetBrowseSaveBtn_Click(object sender, RoutedEventArgs e)
     {
         var p = await PickFolderAsync();
-        if (!string.IsNullOrEmpty(p)) SetSavePathBox.Text = p;
+        if (!string.IsNullOrEmpty(p) && _settingsPage is not null) _settingsPage.SavePathBox.Text = p;
     }
 
     private async void SetBrowseWatchBtn_Click(object sender, RoutedEventArgs e)
     {
         var p = await PickFolderAsync();
-        if (!string.IsNullOrEmpty(p)) SetWatchFolderBox.Text = p;
+        if (!string.IsNullOrEmpty(p) && _settingsPage is not null) _settingsPage.WatchFolderBox.Text = p;
     }
 
     private void SetLanguageBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_isLoadingSettings) return;
-        if (SetLanguageBox.SelectedItem is ComboBoxItem ci && ci.Tag is string code)
+        if (_isLoadingSettings || _settingsPage is null) return;
+        if (_settingsPage.LanguageBox.SelectedItem is ComboBoxItem ci && ci.Tag is string code)
         {
             L10n.Lang = code;
             _settings = CoreBridge.SaveSettings(_settings with { Language = code });
@@ -2793,8 +2763,8 @@ public sealed partial class MainWindow : Window
 
     private async void SetStartupToggle_Toggled(object sender, RoutedEventArgs e)
     {
-        if (_isLoadingSettings) return;
-        await StartupManager.SetEnabledAsync(SetStartupToggle.IsOn);
+        if (_isLoadingSettings || _settingsPage is null) return;
+        await StartupManager.SetEnabledAsync(_settingsPage.StartupToggle.IsOn);
     }
 
     private async void RegisterAssocBtn_Click(object sender, RoutedEventArgs e)
@@ -2807,43 +2777,46 @@ public sealed partial class MainWindow : Window
 
     private void SaveSettingsBtn_Click(object sender, RoutedEventArgs e)
     {
+        var page = _settingsPage;
+        if (page is null) return;
+
         static uint ToU32(double v) => (uint)Math.Max(0, double.IsNaN(v) ? 0 : v);
         static ushort ToU16(double v) => (ushort)Math.Clamp(double.IsNaN(v) ? 6881 : v, 0, 65535);
 
         var next = _settings with
         {
-            DefaultSavePath = SetSavePathBox.Text.Trim(),
-            WatchFolder = SetWatchFolderBox.Text.Trim(),
-            WatchFolderEnabled = SetWatchEnabledToggle.IsOn,
-            StartPaused = SetStartPausedToggle.IsOn,
-            MaxRatio = double.IsNaN(SetMaxRatioBox.Value) ? 0.0 : Math.Max(0.0, SetMaxRatioBox.Value),
-            MaxSeedingMinutes = ToU32(SetMaxSeedMinsBox.Value),
-            GlobalDownLimitKib = ToU32(SetGlobalDownBox.Value),
-            GlobalUpLimitKib = ToU32(SetGlobalUpBox.Value),
-            AltDownLimitKib = ToU32(SetAltDownBox.Value),
-            AltUpLimitKib = ToU32(SetAltUpBox.Value),
-            AltScheduleEnabled = SetAltSchedToggle.IsOn,
-            ListenPort = ToU16(SetPortBox.Value),
-            MaxPeersPerTorrent = Math.Clamp(ToU32(SetMaxPeersBox.Value), 8u, 2000u),
-            EnableUpnp = SetUpnpToggle.IsOn,
-            EnableDht = SetDhtToggle.IsOn,
-            EnableUtp = SetUtpToggle.IsOn,
-            EnableLsd = SetLsdToggle.IsOn,
-            SocksProxyUrl = SetProxyBox.Text.Trim(),
-            BlocklistUrl = SetBlocklistBox.Text.Trim(),
-            DefaultTrackers = SetDefaultTrackersBox.Text
+            DefaultSavePath = page.SavePathBox.Text.Trim(),
+            WatchFolder = page.WatchFolderBox.Text.Trim(),
+            WatchFolderEnabled = page.WatchEnabledToggle.IsOn,
+            StartPaused = page.StartPausedToggle.IsOn,
+            MaxRatio = double.IsNaN(page.MaxRatioBox.Value) ? 0.0 : Math.Max(0.0, page.MaxRatioBox.Value),
+            MaxSeedingMinutes = ToU32(page.MaxSeedMinsBox.Value),
+            GlobalDownLimitKib = ToU32(page.GlobalDownBox.Value),
+            GlobalUpLimitKib = ToU32(page.GlobalUpBox.Value),
+            AltDownLimitKib = ToU32(page.AltDownBox.Value),
+            AltUpLimitKib = ToU32(page.AltUpBox.Value),
+            AltScheduleEnabled = page.AltSchedToggle.IsOn,
+            ListenPort = ToU16(page.PortBox.Value),
+            MaxPeersPerTorrent = Math.Clamp(ToU32(page.MaxPeersBox.Value), 8u, 2000u),
+            EnableUpnp = page.UpnpToggle.IsOn,
+            EnableDht = page.DhtToggle.IsOn,
+            EnableUtp = page.UtpToggle.IsOn,
+            EnableLsd = page.LsdToggle.IsOn,
+            SocksProxyUrl = page.ProxyBox.Text.Trim(),
+            BlocklistUrl = page.BlocklistBox.Text.Trim(),
+            DefaultTrackers = page.DefaultTrackersBox.Text
                 .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList(),
-            RssAutoDownload = SetRssAutoToggle.IsOn,
-            CloseToTray = SetCloseToTrayToggle.IsOn,
-            ConfirmOnDelete = SetConfirmDeleteToggle.IsOn,
-            NotifyOnComplete = SetNotifyToggle.IsOn
+            RssAutoDownload = page.RssAutoToggle.IsOn,
+            CloseToTray = page.CloseToTrayToggle.IsOn,
+            ConfirmOnDelete = page.ConfirmDeleteToggle.IsOn,
+            NotifyOnComplete = page.NotifyToggle.IsOn
         };
 
         _settings = CoreBridge.SaveSettings(next);
-        SettingsSavedHint.Text = L10n.Get("set_saved");
-        SettingsSavedHint.Visibility = Visibility.Visible;
+        page.SavedHint.Text = L10n.Get("set_saved");
+        page.SavedHint.Visibility = Visibility.Visible;
         _ = PollEngineAsync();
     }
 
@@ -2961,7 +2934,10 @@ public sealed partial class MainWindow : Window
         ColRatioHeader.Text = L10n.Get("col_ratio");
         ColPeersHeader.Text = L10n.Get("col_peers");
 
-        if (_emptyStateLoaded) ApplyEmptyStateLocalization();
+        EmptyTitleText.Text = L10n.Get("empty_title");
+        EmptySubtitleText.Text = L10n.Get("empty_subtitle");
+        EmptyAddMagnetBtn.Content = L10n.Get("btn_add_magnet");
+        EmptyAddFileBtn.Content = L10n.Get("btn_open_torrent");
 
         TabGeneralText.Text = L10n.Get("tab_general");
         TabTrackersText.Text = L10n.Get("tab_trackers");
@@ -2973,102 +2949,17 @@ public sealed partial class MainWindow : Window
         _lastTrackersRenderSig = string.Empty;
         _lastPeersRenderSig = string.Empty;
 
-        if (_inspectorGeneralLoaded) PiecesLabel.Text = L10n.Get("gen_pieces");
-        if (_inspectorTrackersLoaded)
-        {
-            AddTrackerInlineBtn.Content = L10n.Get("btn_add_tracker");
-            CopyMagnetInlineBtn.Content = L10n.Get("ctx_copy_magnet");
-        }
-        if (_inspectorContentLoaded)
-        {
-            FilesSelectAllBtn.Content = L10n.Get("btn_select_all");
-            FilesSelectNoneBtn.Content = L10n.Get("btn_select_none");
-            FilesApplyBtn.Content = L10n.Get("btn_apply_selection");
-        }
+        PiecesLabel.Text = L10n.Get("gen_pieces");
+        AddTrackerInlineBtn.Content = L10n.Get("btn_add_tracker");
+        CopyMagnetInlineBtn.Content = L10n.Get("ctx_copy_magnet");
+        FilesSelectAllBtn.Content = L10n.Get("btn_select_all");
+        FilesSelectNoneBtn.Content = L10n.Get("btn_select_none");
+        FilesApplyBtn.Content = L10n.Get("btn_apply_selection");
 
-        if (_rssPageLoaded) ApplyRssPageLocalization();
-        if (_speedPageLoaded) ApplySpeedPageLocalization();
-        if (_logPageLoaded) ApplyLogPageLocalization();
-        if (_settingsPageLoaded) ApplySettingsPageLocalization();
-    }
-
-    private void ApplyEmptyStateLocalization()
-    {
-        EmptyTitleText.Text = L10n.Get("empty_title");
-        EmptySubtitleText.Text = L10n.Get("empty_subtitle");
-        EmptyAddMagnetBtn.Content = L10n.Get("btn_add_magnet");
-        EmptyAddFileBtn.Content = L10n.Get("btn_open_torrent");
-    }
-
-    private void ApplyRssPageLocalization()
-    {
-        RssPageTitle.Text = L10n.Get("rss_title");
-        RssPageSubtitle.Text = L10n.Get("rss_subtitle");
-        RssAddFeedBtn.Content = L10n.Get("rss_add_feed");
-        RssRefreshAllBtn.Content = L10n.Get("rss_refresh_all");
-        RssAddRuleBtn.Content = L10n.Get("rss_add_rule");
-        RssFeedsHeader.Text = L10n.Get("rss_feeds");
-        RssRulesHeader.Text = L10n.Get("rss_rules");
-    }
-
-    private void ApplySpeedPageLocalization()
-    {
-        SpeedPageTitle.Text = L10n.Get("speed_title");
-        SpeedPageSubtitle.Text = L10n.Get("speed_subtitle");
-        SpeedCardDownLabel.Text = L10n.Get("col_down");
-        SpeedCardUpLabel.Text = L10n.Get("col_up");
-        SpeedCardPeersLabel.Text = L10n.Get("speed_peers");
-        SpeedCardDhtLabel.Text = L10n.Get("speed_dht_uptime");
-    }
-
-    private void ApplyLogPageLocalization()
-    {
-        LogPageTitle.Text = L10n.Get("nav_log");
-        LogPageSubtitle.Text = L10n.Get("log_subtitle");
-        ClearLogsBtn.Content = L10n.Get("btn_clear_log");
-    }
-
-    private void ApplySettingsPageLocalization()
-    {
-        SettingsPageTitle.Text = L10n.Get("nav_settings");
-        SettingsPageSubtitle.Text = L10n.Get("set_subtitle");
-        SetDownloadsHeader.Text = L10n.Get("set_downloads_hdr");
-        SetSavePathLabel.Text = L10n.Get("set_save_path");
-        SetBrowseSaveBtn.Content = L10n.Get("btn_browse");
-        SetWatchFolderLabel.Text = L10n.Get("set_watch_folder");
-        SetBrowseWatchBtn.Content = L10n.Get("btn_browse");
-        SetWatchEnabledLabel.Text = L10n.Get("set_watch_enabled");
-        SetStartPausedLabel.Text = L10n.Get("set_start_paused");
-        SetMaxRatioLabel.Text = L10n.Get("set_max_ratio");
-        SetMaxSeedMinsLabel.Text = L10n.Get("set_max_seed_mins");
-        SetSpeedHeader.Text = L10n.Get("set_speed_hdr");
-        SetGlobalDownLabel.Text = L10n.Get("set_global_down");
-        SetGlobalUpLabel.Text = L10n.Get("set_global_up");
-        SetAltDownLabel.Text = L10n.Get("set_alt_down");
-        SetAltUpLabel.Text = L10n.Get("set_alt_up");
-        SetAltSchedLabel.Text = L10n.Get("set_alt_sched");
-        SetConnectionHeader.Text = L10n.Get("set_conn_hdr");
-        SetPortLabel.Text = L10n.Get("set_port");
-        SetMaxPeersLabel.Text = L10n.Get("set_max_peers");
-        SetUpnpLabel.Text = L10n.Get("set_upnp");
-        SetDhtLabel.Text = L10n.Get("set_dht");
-        SetUtpLabel.Text = L10n.Get("set_utp");
-        SetLsdLabel.Text = L10n.Get("set_lsd");
-        SetProxyLabel.Text = L10n.Get("set_proxy");
-        SetBlocklistLabel.Text = L10n.Get("set_blocklist");
-        SetRssAutoLabel.Text = L10n.Get("set_rss_auto");
-        SetTrackersHeader.Text = L10n.Get("set_trackers_hdr");
-        SetTrackersDesc.Text = L10n.Get("set_trackers_desc");
-        SetLoadPublicTrackersBtn.Content = L10n.Get("set_load_public_trackers");
-        SetApplyTrackersAllBtn.Content = L10n.Get("set_apply_trackers_all");
-        SetBehaviorHeader.Text = L10n.Get("set_behavior_hdr");
-        SetLanguageLabel.Text = L10n.Get("set_language");
-        SetStartupLabel.Text = L10n.Get("set_startup");
-        SetCloseToTrayLabel.Text = L10n.Get("set_close_tray");
-        SetConfirmDeleteLabel.Text = L10n.Get("set_confirm_del");
-        SetNotifyLabel.Text = L10n.Get("set_notify");
-        RegisterAssocBtn.Content = L10n.Get("set_assoc_btn");
-        SaveSettingsBtn.Content = L10n.Get("btn_save");
+        _rssPage?.ApplyLocalization();
+        _speedPage?.ApplyLocalization();
+        _logPage?.ApplyLocalization();
+        _settingsPage?.ApplyLocalization();
     }
 }
 
