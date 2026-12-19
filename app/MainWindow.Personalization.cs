@@ -23,8 +23,12 @@ public sealed partial class MainWindow
     private PersonalizationState _personalization = PersonalizationState.Default;
     private ResourceDictionary? _customAccentDict;
     private string? _appliedBackdropKey;
-    private SolidColorBrush _cachedAccentBrush = new(Color.FromArgb(255, 56, 189, 248));
+    private SolidColorBrush? _cachedAccentBrush;
     private Color _cachedAccentColor = Color.FromArgb(255, 56, 189, 248);
+    private SolidColorBrush? _cachedRowSelectedLightBg;
+    private SolidColorBrush? _cachedRowSelectedLightBorder;
+    private SolidColorBrush? _cachedAccentPillBg;
+    private SolidColorBrush? _cachedAccentFeedBg;
     private bool _hasAppliedCustomAccent;
     private bool _personalizationPreviewActive;
     private bool _supporterModalOpen;
@@ -44,9 +48,9 @@ public sealed partial class MainWindow
 
     private const int GWLP_HWNDPARENT = -8;
 
-    private void InitPersonalization()
+    private void InitPersonalization(PersonalizationState? prefetched = null)
     {
-        _personalizationRaw = PersonalizationStore.Load();
+        _personalizationRaw = prefetched ?? PersonalizationStore.Load();
         _personalization = PersonalizationStore.Effective(_personalizationRaw, _supporterStore.IsSupporter);
         RefreshCachedAccent();
 
@@ -106,10 +110,26 @@ public sealed partial class MainWindow
 
     private void RefreshCachedAccent()
     {
+        bool dark = IsDarkTheme;
         var preset = AccentPalettes.GetPreset(_personalization.AccentPreset) ?? AccentPalettes.All[0];
-        _cachedAccentColor = GetThemeAdaptedAccentColor(preset, IsDarkTheme);
-        _cachedAccentBrush = new SolidColorBrush(_cachedAccentColor);
+        var nextColor = GetThemeAdaptedAccentColor(preset, dark);
+        _cachedAccentColor = nextColor;
+        _cachedAccentBrush = null;
+        _cachedRowSelectedLightBg = null;
+        _cachedRowSelectedLightBorder = null;
+        _cachedAccentPillBg = null;
+        _cachedAccentFeedBg = null;
+        InvalidateTransferBrushCache();
     }
+
+    private SolidColorBrush GetCachedRowSelectedLightBg() =>
+        _cachedRowSelectedLightBg ??= new SolidColorBrush(Color.FromArgb(18, _cachedAccentColor.R, _cachedAccentColor.G, _cachedAccentColor.B));
+    private SolidColorBrush GetCachedRowSelectedLightBorder() =>
+        _cachedRowSelectedLightBorder ??= new SolidColorBrush(Color.FromArgb(42, _cachedAccentColor.R, _cachedAccentColor.G, _cachedAccentColor.B));
+    private SolidColorBrush GetCachedAccentPillBg() =>
+        _cachedAccentPillBg ??= new SolidColorBrush(Color.FromArgb(IsDarkTheme ? (byte)36 : (byte)24, _cachedAccentColor.R, _cachedAccentColor.G, _cachedAccentColor.B));
+    private SolidColorBrush GetCachedAccentFeedBg() =>
+        _cachedAccentFeedBg ??= new SolidColorBrush(Color.FromArgb(IsDarkTheme ? (byte)32 : (byte)22, _cachedAccentColor.R, _cachedAccentColor.G, _cachedAccentColor.B));
 
     private void SavePersonalizationAndApply(PersonalizationState next)
     {
@@ -126,7 +146,12 @@ public sealed partial class MainWindow
         _lastSidebarSig = string.Empty;
         _lastFilesRenderedTorrentId = null;
         _lastDetailRefreshKey = string.Empty;
+        _lastTrackersRenderSig = string.Empty;
+        _lastPeersRenderSig = string.Empty;
         _lastLogSig = string.Empty;
+        _lastStatusBarSig = string.Empty;
+        _lastPollIdleSig = string.Empty;
+        _generalKvThemeDirty = true;
         foreach (var row in _rowCache.Values)
             row.LastPatchSig = string.Empty;
         if (_snapshot is not null)
@@ -279,27 +304,25 @@ public sealed partial class MainWindow
 
     private void UpdateAccentButtons()
     {
-        Button[] accentButtons =
-        {
-            AddMagnetBtn,
-            EmptyAddMagnetBtn,
-            FilesApplyBtn,
-            RssAddFeedBtn,
-            SaveSettingsBtn
-        };
+        ApplyAccentToButton(AddMagnetBtn);
+        if (_emptyStateLoaded) ApplyAccentToButton(EmptyAddMagnetBtn);
+        if (_inspectorContentLoaded) ApplyAccentToButton(FilesApplyBtn);
+        if (_rssPageLoaded) ApplyAccentToButton(RssAddFeedBtn);
+        if (_settingsPageLoaded) ApplyAccentToButton(SaveSettingsBtn);
+    }
 
-        foreach (var btn in accentButtons)
+    private void ApplyAccentToButton(Button? btn)
+    {
+        if (btn is null) return;
+        if (_customAccentBtnBg is not null && _customAccentBtnFg is not null)
         {
-            if (_customAccentBtnBg is not null && _customAccentBtnFg is not null)
-            {
-                btn.Background = _customAccentBtnBg;
-                btn.Foreground = _customAccentBtnFg;
-            }
-            else
-            {
-                btn.ClearValue(Control.BackgroundProperty);
-                btn.ClearValue(Control.ForegroundProperty);
-            }
+            btn.Background = _customAccentBtnBg;
+            btn.Foreground = _customAccentBtnFg;
+        }
+        else
+        {
+            btn.ClearValue(Control.BackgroundProperty);
+            btn.ClearValue(Control.ForegroundProperty);
         }
     }
 
@@ -385,7 +408,7 @@ public sealed partial class MainWindow
         return (Color.FromArgb(255, d.R, d.G, d.B), Color.FromArgb(255, u.R, u.G, u.B));
     }
 
-    private SolidColorBrush GetActiveAccentBrush() => _cachedAccentBrush;
+    private SolidColorBrush GetActiveAccentBrush() => _cachedAccentBrush ??= new SolidColorBrush(_cachedAccentColor);
     private Color GetActiveAccentColor() => _cachedAccentColor;
     private bool IsCompactDensity => _personalization.RowDensity == "compact";
     private bool ShowColoredStatusBadges => _personalization.StatusBadges;
@@ -393,7 +416,7 @@ public sealed partial class MainWindow
 
     private void BuildSettingsAppearanceSection()
     {
-        if (_isWindowClosed) return;
+        if (_isWindowClosed || !_settingsPageLoaded || SettingsAppearanceHost is null) return;
         _appearanceBuilt = true;
         SettingsAppearanceHost.Children.Clear();
         bool unlocked = _supporterStore.IsSupporter;

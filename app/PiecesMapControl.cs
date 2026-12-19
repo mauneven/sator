@@ -42,6 +42,24 @@ public sealed class PiecesMapControl : Grid
     private double _lastLayoutW;
     private double _lastLayoutH;
 
+    // Cached reusable brushes (zero per-tick / per-hover allocations)
+    private static readonly SolidColorBrush BrushFrameBgDark = new(Color.FromArgb(18, 255, 255, 255));
+    private static readonly SolidColorBrush BrushFrameBgLight = new(Color.FromArgb(255, 246, 248, 251));
+    private static readonly SolidColorBrush BrushFrameBorderDark = new(Color.FromArgb(24, 255, 255, 255));
+    private static readonly SolidColorBrush BrushFrameBorderLight = new(Color.FromArgb(20, 0, 0, 0));
+    private static readonly SolidColorBrush BrushTrackDark = new(Color.FromArgb(30, 255, 255, 255));
+    private static readonly SolidColorBrush BrushTrackLight = new(Color.FromArgb(255, 226, 230, 238));
+    private static readonly SolidColorBrush BrushHoverTextDark = new(Color.FromArgb(242, 255, 255, 255));
+    private static readonly SolidColorBrush BrushHoverTextLight = new(Color.FromArgb(228, 0, 0, 0));
+    private static readonly SolidColorBrush BrushHoverBgDark = new(Color.FromArgb(224, 18, 20, 26));
+    private static readonly SolidColorBrush BrushHoverBgLight = new(Color.FromArgb(240, 255, 255, 255));
+    private static readonly SolidColorBrush BrushHoverBorderDark = new(Color.FromArgb(46, 255, 255, 255));
+    private static readonly SolidColorBrush BrushHoverBorderLight = new(Color.FromArgb(28, 0, 0, 0));
+    private static readonly SolidColorBrush BrushHoverFrameDark = new(Color.FromArgb(220, 255, 255, 255));
+    private static readonly SolidColorBrush BrushHoverFrameLight = new(Color.FromArgb(200, 24, 24, 27));
+    private SolidColorBrush _cachedFillBrush = new(Color.FromArgb(255, 56, 189, 248));
+    private Color _cachedFillBrushColor = Color.FromArgb(255, 56, 189, 248);
+
     public PiecesMapControl()
     {
         Height = 62;
@@ -110,12 +128,14 @@ public sealed class PiecesMapControl : Grid
             ? (isDark ? Color.FromArgb(255, 52, 211, 153) : Color.FromArgb(255, 5, 150, 105))
             : Color.FromArgb(245, accent.R, accent.G, accent.B);
 
-        _frame.Background = new SolidColorBrush(isDark
-            ? Color.FromArgb(18, 255, 255, 255)
-            : Color.FromArgb(255, 246, 248, 251));
-        _frame.BorderBrush = new SolidColorBrush(isDark
-            ? Color.FromArgb(24, 255, 255, 255)
-            : Color.FromArgb(20, 0, 0, 0));
+        if (_cachedFillBrushColor != _fillColor)
+        {
+            _cachedFillBrushColor = _fillColor;
+            _cachedFillBrush = new SolidColorBrush(_fillColor);
+        }
+
+        _frame.Background = isDark ? BrushFrameBgDark : BrushFrameBgLight;
+        _frame.BorderBrush = isDark ? BrushFrameBorderDark : BrushFrameBorderLight;
 
         if (switchedTorrent)
         {
@@ -166,15 +186,9 @@ public sealed class PiecesMapControl : Grid
             {
                 _hoverBadge.Text = $"{pct}%";
             }
-            _hoverBadge.Foreground = new SolidColorBrush(_isDark
-                ? Color.FromArgb(242, 255, 255, 255)
-                : Color.FromArgb(228, 0, 0, 0));
-            _hoverBadgePill.Background = new SolidColorBrush(_isDark
-                ? Color.FromArgb(224, 18, 20, 26)
-                : Color.FromArgb(240, 255, 255, 255));
-            _hoverBadgePill.BorderBrush = new SolidColorBrush(_isDark
-                ? Color.FromArgb(46, 255, 255, 255)
-                : Color.FromArgb(28, 0, 0, 0));
+            _hoverBadge.Foreground = _isDark ? BrushHoverTextDark : BrushHoverTextLight;
+            _hoverBadgePill.Background = _isDark ? BrushHoverBgDark : BrushHoverBgLight;
+            _hoverBadgePill.BorderBrush = _isDark ? BrushHoverBorderDark : BrushHoverBorderLight;
             _hoverBadgePill.Visibility = Visibility.Visible;
             UpdateHoverHighlight(prev, cellIdx);
         }
@@ -187,9 +201,7 @@ public sealed class PiecesMapControl : Grid
 
         if (nextIdx >= 0 && nextIdx < _cells.Length)
         {
-            _cells[nextIdx].HoverFrame.BorderBrush = new SolidColorBrush(_isDark
-                ? Color.FromArgb(220, 255, 255, 255)
-                : Color.FromArgb(200, 24, 24, 27));
+            _cells[nextIdx].HoverFrame.BorderBrush = _isDark ? BrushHoverFrameDark : BrushHoverFrameLight;
             _cells[nextIdx].HoverFrame.Opacity = 1;
         }
     }
@@ -297,10 +309,8 @@ public sealed class PiecesMapControl : Grid
         if (_cells.Length == 0) return;
 
         int totalCells = _cells.Length;
-        var trackBrush = new SolidColorBrush(_isDark
-            ? Color.FromArgb(30, 255, 255, 255)
-            : Color.FromArgb(255, 226, 230, 238));
-        var fillBrush = new SolidColorBrush(_fillColor);
+        var trackBrush = _isDark ? BrushTrackDark : BrushTrackLight;
+        var fillBrush = _cachedFillBrush;
 
         for (int idx = 0; idx < totalCells; idx++)
         {

@@ -10,12 +10,44 @@ using Windows.UI;
 namespace Sator;
 
 /// Ultra-lightweight pure WinUI 3 Composition vector Download/Upload Speed Chart (zero Win2D / zero WebView2).
+/// Reuses all grid lines, axis labels, series polygons/polylines, tooltip rows, and brushes in-place (zero per-tick churn).
 public sealed class SpeedChartControl : Grid
 {
+    private const int GridLines = 3;
+    private const double PadLeft = 74.0;
+    private const double PadRight = 14.0;
+    private const double PadTop = 12.0;
+    private const double PadBottom = 16.0;
+
+    private static readonly SolidColorBrush BrushTransparent = new(Colors.Transparent);
+    private static readonly SolidColorBrush BrushGridDark = new(Color.FromArgb(24, 255, 255, 255));
+    private static readonly SolidColorBrush BrushGridLight = new(Color.FromArgb(22, 0, 0, 0));
+    private static readonly SolidColorBrush BrushLabelDark = new(Color.FromArgb(150, 255, 255, 255));
+    private static readonly SolidColorBrush BrushLabelLight = new(Color.FromArgb(114, 0, 0, 0));
+    private static readonly SolidColorBrush BrushEmptyDark = new(Color.FromArgb(140, 255, 255, 255));
+    private static readonly SolidColorBrush BrushEmptyLight = new(Color.FromArgb(114, 0, 0, 0));
+    private static readonly SolidColorBrush BrushCrosshairDark = new(Color.FromArgb(110, 255, 255, 255));
+    private static readonly SolidColorBrush BrushCrosshairLight = new(Color.FromArgb(84, 0, 0, 0));
+    private static readonly SolidColorBrush BrushTooltipBgDark = new(Color.FromArgb(238, 18, 22, 28));
+    private static readonly SolidColorBrush BrushTooltipBgLight = new(Color.FromArgb(247, 255, 255, 255));
+    private static readonly SolidColorBrush BrushTooltipBorderDark = new(Color.FromArgb(56, 255, 255, 255));
+    private static readonly SolidColorBrush BrushTooltipBorderLight = new(Color.FromArgb(34, 0, 0, 0));
+    private static readonly SolidColorBrush BrushTooltipTextDark = new(Color.FromArgb(242, 255, 255, 255));
+    private static readonly SolidColorBrush BrushTooltipTextLight = new(Color.FromArgb(228, 0, 0, 0));
+
     private readonly Canvas _canvas;
+    private readonly Line[] _gridLines = new Line[GridLines + 1];
+    private readonly TextBlock[] _gridLabels = new TextBlock[GridLines + 1];
+    private readonly Polygon _downArea;
+    private readonly Polyline _downLine;
+    private readonly Polygon _upArea;
+    private readonly Polyline _upLine;
     private readonly Line _crosshair;
     private readonly Border _tooltipBox;
-    private readonly StackPanel _tooltipStack;
+    private readonly Ellipse _tooltipDownDot;
+    private readonly TextBlock _tooltipDownText;
+    private readonly Ellipse _tooltipUpDot;
+    private readonly TextBlock _tooltipUpText;
     private readonly TextBlock _emptyLabel;
 
     private IReadOnlyList<SpeedSampleDto> _samples = Array.Empty<SpeedSampleDto>();
@@ -24,15 +56,13 @@ public sealed class SpeedChartControl : Grid
     private bool _isDark = true;
     private double? _hoverX;
     private string _lastRenderSig = string.Empty;
-
-    private const double PadLeft = 74.0;
-    private const double PadRight = 14.0;
-    private const double PadTop = 12.0;
-    private const double PadBottom = 16.0;
+    private Color _styledDownColor;
+    private Color _styledUpColor;
+    private bool? _styledIsDark;
 
     public SpeedChartControl()
     {
-        Background = new SolidColorBrush(Colors.Transparent);
+        Background = BrushTransparent;
 
         _canvas = new Canvas
         {
@@ -42,14 +72,55 @@ public sealed class SpeedChartControl : Grid
         };
         Children.Add(_canvas);
 
+        for (int g = 0; g <= GridLines; g++)
+        {
+            var line = new Line { StrokeThickness = 1, Visibility = Visibility.Collapsed };
+            var tb = new TextBlock
+            {
+                FontSize = 10.5,
+                Width = PadLeft - 8,
+                TextAlignment = TextAlignment.Right,
+                Visibility = Visibility.Collapsed
+            };
+            _gridLines[g] = line;
+            _gridLabels[g] = tb;
+            _canvas.Children.Add(line);
+            _canvas.Children.Add(tb);
+        }
+
+        _downArea = new Polygon { Visibility = Visibility.Collapsed };
+        _downLine = new Polyline { StrokeThickness = 2.0, StrokeLineJoin = PenLineJoin.Round, Visibility = Visibility.Collapsed };
+        _upArea = new Polygon { Visibility = Visibility.Collapsed };
+        _upLine = new Polyline { StrokeThickness = 2.0, StrokeLineJoin = PenLineJoin.Round, Visibility = Visibility.Collapsed };
+        _canvas.Children.Add(_downArea);
+        _canvas.Children.Add(_downLine);
+        _canvas.Children.Add(_upArea);
+        _canvas.Children.Add(_upLine);
+
         _crosshair = new Line
         {
             StrokeThickness = 1,
             Visibility = Visibility.Collapsed,
             IsHitTestVisible = false
         };
+        _canvas.Children.Add(_crosshair);
 
-        _tooltipStack = new StackPanel { Spacing = 3 };
+        _tooltipDownDot = new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
+        _tooltipDownText = new TextBlock { FontSize = 11.5 };
+        var downRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        downRow.Children.Add(_tooltipDownDot);
+        downRow.Children.Add(_tooltipDownText);
+
+        _tooltipUpDot = new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
+        _tooltipUpText = new TextBlock { FontSize = 11.5 };
+        var upRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        upRow.Children.Add(_tooltipUpDot);
+        upRow.Children.Add(_tooltipUpText);
+
+        var tooltipStack = new StackPanel { Spacing = 3 };
+        tooltipStack.Children.Add(downRow);
+        tooltipStack.Children.Add(upRow);
+
         _tooltipBox = new Border
         {
             CornerRadius = new CornerRadius(8),
@@ -57,8 +128,9 @@ public sealed class SpeedChartControl : Grid
             BorderThickness = new Thickness(1),
             Visibility = Visibility.Collapsed,
             IsHitTestVisible = false,
-            Child = _tooltipStack
+            Child = tooltipStack
         };
+        _canvas.Children.Add(_tooltipBox);
 
         _emptyLabel = new TextBlock
         {
@@ -101,6 +173,62 @@ public sealed class SpeedChartControl : Grid
         Redraw();
     }
 
+    private void SyncBrushesIfNeeded()
+    {
+        if (_styledIsDark == _isDark && _styledDownColor == _downColor && _styledUpColor == _upColor)
+            return;
+
+        _styledIsDark = _isDark;
+        _styledDownColor = _downColor;
+        _styledUpColor = _upColor;
+
+        var gridBrush = _isDark ? BrushGridDark : BrushGridLight;
+        var labelBrush = _isDark ? BrushLabelDark : BrushLabelLight;
+        for (int g = 0; g <= GridLines; g++)
+        {
+            _gridLines[g].Stroke = gridBrush;
+            _gridLabels[g].Foreground = labelBrush;
+        }
+
+        _emptyLabel.Foreground = _isDark ? BrushEmptyDark : BrushEmptyLight;
+        _crosshair.Stroke = _isDark ? BrushCrosshairDark : BrushCrosshairLight;
+        _tooltipBox.Background = _isDark ? BrushTooltipBgDark : BrushTooltipBgLight;
+        _tooltipBox.BorderBrush = _isDark ? BrushTooltipBorderDark : BrushTooltipBorderLight;
+        var tipFg = _isDark ? BrushTooltipTextDark : BrushTooltipTextLight;
+        _tooltipDownText.Foreground = tipFg;
+        _tooltipUpText.Foreground = tipFg;
+
+        var downStroke = new SolidColorBrush(_downColor);
+        var upStroke = new SolidColorBrush(_upColor);
+        _downLine.Stroke = downStroke;
+        _upLine.Stroke = upStroke;
+        _tooltipDownDot.Fill = downStroke;
+        _tooltipUpDot.Fill = upStroke;
+        _downArea.Fill = CreateAreaGradient(_downColor, _isDark);
+        _upArea.Fill = CreateAreaGradient(_upColor, _isDark);
+    }
+
+    private static LinearGradientBrush CreateAreaGradient(Color color, bool isDark)
+    {
+        var brush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+        brush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(isDark ? (byte)46 : (byte)54, color.R, color.G, color.B), Offset = 0 });
+        brush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0, color.R, color.G, color.B), Offset = 1 });
+        return brush;
+    }
+
+    private void SetPlotVisibility(Visibility vis)
+    {
+        for (int g = 0; g <= GridLines; g++)
+        {
+            _gridLines[g].Visibility = vis;
+            _gridLabels[g].Visibility = vis;
+        }
+        _downArea.Visibility = vis;
+        _downLine.Visibility = vis;
+        _upArea.Visibility = vis;
+        _upLine.Visibility = vis;
+    }
+
     private void Redraw()
     {
         double w = ActualWidth;
@@ -114,21 +242,23 @@ public sealed class SpeedChartControl : Grid
         if (sig == _lastRenderSig) return;
         _lastRenderSig = sig;
 
-        _canvas.Children.Clear();
-
-        double plotW = Math.Max(1.0, w - PadLeft - PadRight);
-        double plotH = Math.Max(1.0, h - PadTop - PadBottom);
+        SyncBrushesIfNeeded();
 
         if (_samples.Count < 2)
         {
+            SetPlotVisibility(Visibility.Collapsed);
+            _crosshair.Visibility = Visibility.Collapsed;
+            _tooltipBox.Visibility = Visibility.Collapsed;
             _emptyLabel.Text = L10n.Get("speed_graph_empty");
-            _emptyLabel.Foreground = new SolidColorBrush(_isDark
-                ? Color.FromArgb(140, 255, 255, 255)
-                : Color.FromArgb(114, 0, 0, 0));
             _emptyLabel.Visibility = Visibility.Visible;
             return;
         }
+
         _emptyLabel.Visibility = Visibility.Collapsed;
+        SetPlotVisibility(Visibility.Visible);
+
+        double plotW = Math.Max(1.0, w - PadLeft - PadRight);
+        double plotH = Math.Max(1.0, h - PadTop - PadBottom);
 
         ulong peak = 1024;
         for (int i = 0; i < _samples.Count; i++)
@@ -138,47 +268,41 @@ public sealed class SpeedChartControl : Grid
         }
         double maxY = peak * 1.15;
 
-        var gridBrush = new SolidColorBrush(_isDark ? Color.FromArgb(24, 255, 255, 255) : Color.FromArgb(22, 0, 0, 0));
-        var labelBrush = new SolidColorBrush(_isDark ? Color.FromArgb(150, 255, 255, 255) : Color.FromArgb(114, 0, 0, 0));
-
-        const int gridLines = 3;
-        for (int g = 0; g <= gridLines; g++)
+        for (int g = 0; g <= GridLines; g++)
         {
-            double gy = PadTop + plotH * (g / (double)gridLines);
-            _canvas.Children.Add(new Line { X1 = PadLeft, Y1 = gy, X2 = PadLeft + plotW, Y2 = gy, Stroke = gridBrush, StrokeThickness = 1 });
-            double yVal = maxY * (1.0 - g / (double)gridLines);
-            var tb = new TextBlock
-            {
-                Text = TorrentFormatHelper.FormatSpeed((ulong)Math.Max(0, yVal)),
-                FontSize = 10.5,
-                Width = PadLeft - 8,
-                TextAlignment = TextAlignment.Right,
-                Foreground = labelBrush
-            };
+            double gy = PadTop + plotH * (g / (double)GridLines);
+            var line = _gridLines[g];
+            line.X1 = PadLeft;
+            line.Y1 = gy;
+            line.X2 = PadLeft + plotW;
+            line.Y2 = gy;
+
+            double yVal = maxY * (1.0 - g / (double)GridLines);
+            var tb = _gridLabels[g];
+            tb.Text = TorrentFormatHelper.FormatSpeed((ulong)Math.Max(0, yVal));
             Canvas.SetLeft(tb, 0);
             Canvas.SetTop(tb, gy - 7);
-            _canvas.Children.Add(tb);
         }
 
-        DrawSeries(plotW, plotH, maxY, s => s.DownBps, _downColor);
-        DrawSeries(plotW, plotH, maxY, s => s.UpBps, _upColor);
-
-        _canvas.Children.Add(_crosshair);
-        _canvas.Children.Add(_tooltipBox);
+        UpdateSeriesPoints(_downArea, _downLine, plotW, plotH, maxY, isDownload: true);
+        UpdateSeriesPoints(_upArea, _upLine, plotW, plotH, maxY, isDownload: false);
         UpdateCrosshair();
     }
 
-    private void DrawSeries(double plotW, double plotH, double maxY, Func<SpeedSampleDto, ulong> selector, Color color)
+    private void UpdateSeriesPoints(Polygon area, Polyline line, double plotW, double plotH, double maxY, bool isDownload)
     {
         int n = _samples.Count;
         var linePts = new PointCollection();
         var fillPts = new PointCollection { new Point(PadLeft, PadTop + plotH) };
 
+        double invDenom = 1.0 / (n - 1);
+        double invMaxY = 1.0 / maxY;
         double lastX = PadLeft + plotW;
         for (int i = 0; i < n; i++)
         {
-            double nx = i / (double)(n - 1);
-            double ny = Math.Clamp(selector(_samples[i]) / maxY, 0.0, 1.0);
+            ulong val = isDownload ? _samples[i].DownBps : _samples[i].UpBps;
+            double nx = i * invDenom;
+            double ny = Math.Clamp(val * invMaxY, 0.0, 1.0);
             double px = PadLeft + nx * plotW;
             double py = PadTop + (1.0 - ny) * plotH;
             var pt = new Point(px, py);
@@ -188,18 +312,8 @@ public sealed class SpeedChartControl : Grid
         }
         fillPts.Add(new Point(lastX, PadTop + plotH));
 
-        var areaBrush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
-        areaBrush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(_isDark ? (byte)46 : (byte)54, color.R, color.G, color.B), Offset = 0 });
-        areaBrush.GradientStops.Add(new GradientStop { Color = Color.FromArgb(0, color.R, color.G, color.B), Offset = 1 });
-
-        _canvas.Children.Add(new Polygon { Points = fillPts, Fill = areaBrush });
-        _canvas.Children.Add(new Polyline
-        {
-            Points = linePts,
-            Stroke = new SolidColorBrush(color),
-            StrokeThickness = 2.0,
-            StrokeLineJoin = PenLineJoin.Round
-        });
+        area.Points = fillPts;
+        line.Points = linePts;
     }
 
     private void UpdateCrosshair()
@@ -225,32 +339,14 @@ public sealed class SpeedChartControl : Grid
         _crosshair.X2 = hx;
         _crosshair.Y1 = PadTop;
         _crosshair.Y2 = PadTop + plotH;
-        _crosshair.Stroke = new SolidColorBrush(_isDark ? Color.FromArgb(110, 255, 255, 255) : Color.FromArgb(84, 0, 0, 0));
         _crosshair.Visibility = Visibility.Visible;
 
-        _tooltipStack.Children.Clear();
-        _tooltipStack.Children.Add(MakeTooltipRow(_downColor, $"{L10n.Get("col_down")}: {TorrentFormatHelper.FormatSpeed(sample.DownBps)}"));
-        _tooltipStack.Children.Add(MakeTooltipRow(_upColor, $"{L10n.Get("col_up")}: {TorrentFormatHelper.FormatSpeed(sample.UpBps)}"));
-
-        _tooltipBox.Background = new SolidColorBrush(_isDark ? Color.FromArgb(238, 18, 22, 28) : Color.FromArgb(247, 255, 255, 255));
-        _tooltipBox.BorderBrush = new SolidColorBrush(_isDark ? Color.FromArgb(56, 255, 255, 255) : Color.FromArgb(34, 0, 0, 0));
+        _tooltipDownText.Text = $"{L10n.Get("col_down")}: {TorrentFormatHelper.FormatSpeed(sample.DownBps)}";
+        _tooltipUpText.Text = $"{L10n.Get("col_up")}: {TorrentFormatHelper.FormatSpeed(sample.UpBps)}";
         _tooltipBox.Visibility = Visibility.Visible;
 
         double bx = hx + 12 + 190 <= w ? hx + 12 : Math.Max(PadLeft + 4, hx - 200);
         Canvas.SetLeft(_tooltipBox, bx);
         Canvas.SetTop(_tooltipBox, PadTop + 4);
-    }
-
-    private StackPanel MakeTooltipRow(Color dotColor, string text)
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        row.Children.Add(new Ellipse { Width = 7, Height = 7, Fill = new SolidColorBrush(dotColor), VerticalAlignment = VerticalAlignment.Center });
-        row.Children.Add(new TextBlock
-        {
-            Text = text,
-            FontSize = 11.5,
-            Foreground = new SolidColorBrush(_isDark ? Color.FromArgb(242, 255, 255, 255) : Color.FromArgb(228, 0, 0, 0))
-        });
-        return row;
     }
 }

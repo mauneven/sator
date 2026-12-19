@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace Sator;
 
@@ -31,11 +32,24 @@ public static class L10n
     };
 
     private static string _lang = "en";
+    private static Dictionary<string, string>? _enCache;
+    private static string? _activeOverridesLang;
+    private static Dictionary<string, string>? _activeOverrides;
 
     public static string Lang
     {
         get => _lang;
-        set => _lang = NormalizeLanguage(value);
+        set
+        {
+            var next = NormalizeLanguage(value);
+            if (_lang == next) return;
+            _lang = next;
+            if (_lang == "en")
+            {
+                _activeOverridesLang = null;
+                _activeOverrides = null;
+            }
+        }
     }
 
     public static bool IsRtl(string? code = null)
@@ -73,28 +87,84 @@ public static class L10n
     public static string DetectSystemLanguage() =>
         NormalizeLanguage(CultureInfo.CurrentUICulture.Name);
 
-    public static IReadOnlyCollection<string> AllKeys => EnBase.Keys;
-    public static bool HasLanguage(string code) => Tables.ContainsKey(code);
-    public static IReadOnlyDictionary<string, string> GetTable(string code) => Tables[code];
+    public static IReadOnlyCollection<string> AllKeys => GetEnBase().Keys;
+
+    public static bool HasLanguage(string code)
+    {
+        for (int i = 0; i < SupportedLanguages.Count; i++)
+            if (string.Equals(SupportedLanguages[i].Code, code, StringComparison.OrdinalIgnoreCase))
+                return true;
+        return false;
+    }
+
+    public static IReadOnlyDictionary<string, string> GetTable(string code)
+    {
+        var norm = NormalizeLanguage(code);
+        var en = GetEnBase();
+        if (norm == "en")
+            return en;
+        var overrides = BuildOverridesFor(norm);
+        if (overrides is null)
+            return en;
+        var merged = new Dictionary<string, string>(en, StringComparer.Ordinal);
+        foreach (var kv in overrides)
+            merged[kv.Key] = kv.Value;
+        return merged;
+    }
 
     public static string Get(string key)
     {
-        if (Tables.TryGetValue(_lang, out var map) && map.TryGetValue(key, out var val))
-            return val;
-        if (EnBase.TryGetValue(key, out var enVal))
+        var lang = _lang;
+        if (lang != "en")
+        {
+            var overrides = GetActiveOverrides(lang);
+            if (overrides is not null && overrides.TryGetValue(key, out var val))
+                return val;
+        }
+        var en = GetEnBase();
+        if (en.TryGetValue(key, out var enVal))
             return enVal;
         return key;
     }
 
-    private static Dictionary<string, string> Build(Dictionary<string, string> overrides)
+    private static Dictionary<string, string> GetEnBase() => _enCache ??= BuildEn();
+
+    private static Dictionary<string, string>? GetActiveOverrides(string lang)
     {
-        var d = new Dictionary<string, string>(EnBase, StringComparer.Ordinal);
-        foreach (var kv in overrides)
-            d[kv.Key] = kv.Value;
-        return d;
+        if (_activeOverridesLang == lang)
+            return _activeOverrides;
+        var built = BuildOverridesFor(lang);
+        _activeOverridesLang = lang;
+        _activeOverrides = built;
+        return built;
     }
 
-    private static readonly Dictionary<string, string> EnBase = new(StringComparer.Ordinal)
+    private static Dictionary<string, string>? BuildOverridesFor(string lang) => lang switch
+    {
+        "es" => BuildEs(),
+        "pt" => BuildPt(),
+        "zh-CN" => BuildZhCn(),
+        "zh-TW" => BuildZhTw(),
+        "fr" => BuildFr(),
+        "de" => BuildDe(),
+        "it" => BuildIt(),
+        "ja" => BuildJa(),
+        "ko" => BuildKo(),
+        "ru" => BuildRu(),
+        "ar" => BuildAr(),
+        "hi" => BuildHi(),
+        "tr" => BuildTr(),
+        "pl" => BuildPl(),
+        "nl" => BuildNl(),
+        "id" => BuildId(),
+        "vi" => BuildVi(),
+        "th" => BuildTh(),
+        "uk" => BuildUk(),
+        _ => null
+    };
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildEn() => new(200, StringComparer.Ordinal)
     {
         ["side_status"] = "STATUS",
         ["side_categories"] = "CATEGORIES",
@@ -336,11 +406,8 @@ public static class L10n
         ["pers_status_badges"] = "Colored status badges",
     };
 
-    private static readonly Dictionary<string, Dictionary<string, string>> Tables = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["en"] = EnBase,
-
-        ["es"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildEs() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "ESTADO",
             ["side_categories"] = "CATEGORÍAS",
@@ -569,9 +636,10 @@ public static class L10n
             ["pers_density_compact"] = "Compacta",
             ["pers_density_comfortable"] = "Cómoda",
             ["pers_status_badges"] = "Insignias de estado con color",
-        }),
+        };
 
-        ["pt"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildPt() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "ESTADO", ["side_categories"] = "CATEGORIAS", ["side_tags"] = "TAGS", ["side_trackers"] = "RASTREADORES",
             ["filter_all"] = "Todos", ["filter_downloading"] = "Baixando", ["filter_seeding"] = "Enviando", ["filter_completed"] = "Concluídos",
@@ -585,9 +653,10 @@ public static class L10n
             ["pers_title"] = "Aparência e Personalização",
             ["pers_supporter_badge"] = "Sator Supporter — Personalização Visual",
             ["pers_unlock_btn"] = "Apoiar o Sator e desbloquear",
-        }),
+        };
 
-        ["zh-CN"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildZhCn() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "状态", ["side_categories"] = "分类", ["side_tags"] = "标签", ["side_trackers"] = "追踪器",
             ["filter_all"] = "全部", ["filter_downloading"] = "下载中", ["filter_seeding"] = "做种中", ["filter_completed"] = "已完成",
@@ -599,9 +668,10 @@ public static class L10n
             ["col_down"] = "下载", ["col_up"] = "上传", ["col_eta"] = "剩余时间", ["col_ratio"] = "分享率", ["col_peers"] = "用户",
             ["empty_title"] = "暂无活动传输",
             ["pers_title"] = "外观与个性化", ["pers_supporter_badge"] = "Sator Supporter — 视觉个性化",
-        }),
+        };
 
-        ["zh-TW"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildZhTw() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "狀態", ["side_categories"] = "分類", ["side_tags"] = "標籤", ["side_trackers"] = "追蹤器",
             ["filter_all"] = "全部", ["filter_downloading"] = "下載中", ["filter_seeding"] = "做種中", ["filter_completed"] = "已完成",
@@ -612,9 +682,10 @@ public static class L10n
             ["col_name"] = "名稱", ["col_size"] = "大小", ["col_progress"] = "進度", ["col_status"] = "狀態",
             ["empty_title"] = "目前沒有傳輸項目",
             ["pers_title"] = "外觀與個人化", ["pers_supporter_badge"] = "Sator Supporter — 視覺個人化",
-        }),
+        };
 
-        ["fr"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildFr() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "STATUT", ["side_categories"] = "CATÉGORIES", ["side_tags"] = "ÉTIQUETTES", ["side_trackers"] = "TRAQUEURS",
             ["filter_all"] = "Tous", ["filter_downloading"] = "Téléchargement", ["filter_seeding"] = "Partage", ["filter_completed"] = "Terminés",
@@ -625,9 +696,10 @@ public static class L10n
             ["col_name"] = "Nom", ["col_size"] = "Taille", ["col_progress"] = "Progression", ["col_status"] = "Statut",
             ["empty_title"] = "Aucun transfert actif",
             ["pers_title"] = "Apparence et personnalisation", ["pers_supporter_badge"] = "Sator Supporter — Personnalisation",
-        }),
+        };
 
-        ["de"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildDe() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "STATUS", ["side_categories"] = "KATEGORIEN", ["side_tags"] = "TAGS", ["side_trackers"] = "TRACKER",
             ["filter_all"] = "Alle", ["filter_downloading"] = "Lädt herunter", ["filter_seeding"] = "Seeden", ["filter_completed"] = "Abgeschlossen",
@@ -638,9 +710,10 @@ public static class L10n
             ["col_name"] = "Name", ["col_size"] = "Größe", ["col_progress"] = "Fortschritt", ["col_status"] = "Status",
             ["empty_title"] = "Keine aktiven Übertragungen",
             ["pers_title"] = "Design & Personalisierung", ["pers_supporter_badge"] = "Sator Supporter — Personalisierung",
-        }),
+        };
 
-        ["it"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildIt() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "STATO", ["side_categories"] = "CATEGORIE", ["side_tags"] = "TAG", ["side_trackers"] = "TRACKER",
             ["filter_all"] = "Tutti", ["filter_downloading"] = "In download", ["filter_seeding"] = "In upload", ["filter_completed"] = "Completati",
@@ -649,9 +722,10 @@ public static class L10n
             ["btn_add_magnet"] = "Aggiungi Magnet", ["btn_open_torrent"] = "Apri .torrent", ["btn_create"] = "Crea",
             ["btn_save"] = "Salva impostazioni", ["empty_title"] = "Nessun trasferimento attivo",
             ["pers_title"] = "Aspetto e personalizzazione",
-        }),
+        };
 
-        ["ja"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildJa() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "ステータス", ["side_categories"] = "カテゴリ", ["side_tags"] = "タグ", ["side_trackers"] = "トラッカー",
             ["filter_all"] = "すべて", ["filter_downloading"] = "ダウンロード中", ["filter_seeding"] = "シード中", ["filter_completed"] = "完了",
@@ -660,9 +734,10 @@ public static class L10n
             ["btn_add_magnet"] = "マグネット追加", ["btn_open_torrent"] = ".torrentを開く", ["btn_create"] = "作成",
             ["btn_save"] = "設定を保存", ["empty_title"] = "アクティブな転送はありません",
             ["pers_title"] = "外観とカスタマイズ",
-        }),
+        };
 
-        ["ko"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildKo() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "상태", ["side_categories"] = "카테고리", ["side_tags"] = "태그", ["side_trackers"] = "트래커",
             ["filter_all"] = "전체", ["filter_downloading"] = "다운로드 중", ["filter_seeding"] = "시딩 중", ["filter_completed"] = "완료됨",
@@ -671,9 +746,10 @@ public static class L10n
             ["btn_add_magnet"] = "마그넷 추가", ["btn_open_torrent"] = ".torrent 열기", ["btn_create"] = "생성",
             ["btn_save"] = "설정 저장", ["empty_title"] = "활성 전송 없음",
             ["pers_title"] = "모양 및 개인 설정",
-        }),
+        };
 
-        ["ru"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildRu() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "СТАТУС", ["side_categories"] = "КАТЕГОРИИ", ["side_tags"] = "ТЕГИ", ["side_trackers"] = "ТРЕКЕРЫ",
             ["filter_all"] = "Все", ["filter_downloading"] = "Загрузка", ["filter_seeding"] = "Раздача", ["filter_completed"] = "Завершены",
@@ -682,9 +758,10 @@ public static class L10n
             ["btn_add_magnet"] = "Добавить Magnet", ["btn_open_torrent"] = "Открыть .torrent", ["btn_create"] = "Создать",
             ["btn_save"] = "Сохранить", ["empty_title"] = "Нет активных загрузок",
             ["pers_title"] = "Оформление и персонализация",
-        }),
+        };
 
-        ["ar"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildAr() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "الحالة", ["side_categories"] = "الفئات", ["side_tags"] = "الوسوم", ["side_trackers"] = "المتتبعات",
             ["filter_all"] = "الكل", ["filter_downloading"] = "جارٍ التنزيل", ["filter_seeding"] = "مشاركة", ["filter_completed"] = "مكتمل",
@@ -693,9 +770,10 @@ public static class L10n
             ["btn_add_magnet"] = "إضافة رابط Magnet", ["btn_open_torrent"] = "فتح .torrent", ["btn_create"] = "إنشاء",
             ["btn_save"] = "حفظ الإعدادات", ["empty_title"] = "لا توجد تنزيلات نشطة",
             ["pers_title"] = "المظهر والتخصيص",
-        }),
+        };
 
-        ["hi"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildHi() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "स्थिति", ["side_categories"] = "श्रेणियाँ", ["side_tags"] = "टैग", ["side_trackers"] = "ट्रैकर",
             ["filter_all"] = "सभी", ["filter_downloading"] = "डाउनलोड हो रहा है", ["filter_seeding"] = "सीडिंग", ["filter_completed"] = "पूर्ण",
@@ -704,9 +782,10 @@ public static class L10n
             ["btn_add_magnet"] = "मैग्नेट जोड़ें", ["btn_open_torrent"] = ".torrent खोलें", ["btn_create"] = "बनाएँ",
             ["btn_save"] = "सेटिंग्स सहेजें", ["empty_title"] = "कोई सक्रिय ट्रांसफ़र नहीं",
             ["pers_title"] = "रूप और वैयक्तिकरण",
-        }),
+        };
 
-        ["tr"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildTr() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "DURUM", ["side_categories"] = "KATEGORİLER", ["side_tags"] = "ETİKETLER", ["side_trackers"] = "İZLEYİCİLER",
             ["filter_all"] = "Tümü", ["filter_downloading"] = "İndiriliyor", ["filter_seeding"] = "Gönderiliyor", ["filter_completed"] = "Tamamlandı",
@@ -715,9 +794,10 @@ public static class L10n
             ["btn_add_magnet"] = "Magnet Ekle", ["btn_open_torrent"] = ".torrent Aç", ["btn_create"] = "Oluştur",
             ["btn_save"] = "Ayarları Kaydet", ["empty_title"] = "Etkin aktarım yok",
             ["pers_title"] = "Görünüm ve Kişiselleştirme",
-        }),
+        };
 
-        ["pl"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildPl() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "STATUS", ["side_categories"] = "KATEGORIE", ["side_tags"] = "TAGI", ["side_trackers"] = "TRACKERY",
             ["filter_all"] = "Wszystkie", ["filter_downloading"] = "Pobieranie", ["filter_seeding"] = "Udostępnianie", ["filter_completed"] = "Ukończone",
@@ -726,9 +806,10 @@ public static class L10n
             ["btn_add_magnet"] = "Dodaj Magnet", ["btn_open_torrent"] = "Otwórz .torrent", ["btn_create"] = "Utwórz",
             ["btn_save"] = "Zapisz ustawienia", ["empty_title"] = "Brak aktywnych transferów",
             ["pers_title"] = "Wygląd i personalizacja",
-        }),
+        };
 
-        ["nl"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildNl() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "STATUS", ["side_categories"] = "CATEGORIEËN", ["side_tags"] = "TAGS", ["side_trackers"] = "TRACKERS",
             ["filter_all"] = "Alle", ["filter_downloading"] = "Downloaden", ["filter_seeding"] = "Seeden", ["filter_completed"] = "Voltooid",
@@ -737,9 +818,10 @@ public static class L10n
             ["btn_add_magnet"] = "Magnet toevoegen", ["btn_open_torrent"] = ".torrent openen", ["btn_create"] = "Maken",
             ["btn_save"] = "Instellingen opslaan", ["empty_title"] = "Geen actieve overdrachten",
             ["pers_title"] = "Uiterlijk en personalisatie",
-        }),
+        };
 
-        ["id"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildId() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "STATUS", ["side_categories"] = "KATEGORI", ["side_tags"] = "TAG", ["side_trackers"] = "PELACAK",
             ["filter_all"] = "Semua", ["filter_downloading"] = "Mengunduh", ["filter_seeding"] = "Seeding", ["filter_completed"] = "Selesai",
@@ -748,9 +830,10 @@ public static class L10n
             ["btn_add_magnet"] = "Tambah Magnet", ["btn_open_torrent"] = "Buka .torrent", ["btn_create"] = "Buat",
             ["btn_save"] = "Simpan Pengaturan", ["empty_title"] = "Tidak ada transfer aktif",
             ["pers_title"] = "Tampilan & Personalisasi",
-        }),
+        };
 
-        ["vi"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildVi() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "TRẠNG THÁI", ["side_categories"] = "DANH MỤC", ["side_tags"] = "THẺ", ["side_trackers"] = "TRACKER",
             ["filter_all"] = "Tất cả", ["filter_downloading"] = "Đang tải", ["filter_seeding"] = "Đang chia sẻ", ["filter_completed"] = "Hoàn tất",
@@ -759,9 +842,10 @@ public static class L10n
             ["btn_add_magnet"] = "Thêm Magnet", ["btn_open_torrent"] = "Mở .torrent", ["btn_create"] = "Tạo",
             ["btn_save"] = "Lưu cài đặt", ["empty_title"] = "Không có tác vụ đang chạy",
             ["pers_title"] = "Giao diện & Cá nhân hóa",
-        }),
+        };
 
-        ["th"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildTh() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "สถานะ", ["side_categories"] = "หมวดหมู่", ["side_tags"] = "แท็ก", ["side_trackers"] = "แทร็กเกอร์",
             ["filter_all"] = "ทั้งหมด", ["filter_downloading"] = "กำลังดาวน์โหลด", ["filter_seeding"] = "กำลังอัปโหลด", ["filter_completed"] = "เสร็จสมบูรณ์",
@@ -770,9 +854,10 @@ public static class L10n
             ["btn_add_magnet"] = "เพิ่ม Magnet", ["btn_open_torrent"] = "เปิด .torrent", ["btn_create"] = "สร้าง",
             ["btn_save"] = "บันทึกการตั้งค่า", ["empty_title"] = "ไม่มีรายการที่กำลังถ่ายโอน",
             ["pers_title"] = "รูปลักษณ์และการปรับแต่ง",
-        }),
+        };
 
-        ["uk"] = Build(new Dictionary<string, string>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Dictionary<string, string> BuildUk() => new(StringComparer.Ordinal)
         {
             ["side_status"] = "СТАТУС", ["side_categories"] = "КАТЕГОРІЇ", ["side_tags"] = "ТЕГИ", ["side_trackers"] = "ТРЕКЕРИ",
             ["filter_all"] = "Усі", ["filter_downloading"] = "Завантаження", ["filter_seeding"] = "Роздача", ["filter_completed"] = "Завершено",
@@ -781,6 +866,5 @@ public static class L10n
             ["btn_add_magnet"] = "Додати Magnet", ["btn_open_torrent"] = "Відкрити .torrent", ["btn_create"] = "Створити",
             ["btn_save"] = "Зберегти", ["empty_title"] = "Немає активних завантажень",
             ["pers_title"] = "Оформлення та персоналізація",
-        }),
-    };
+        };
 }

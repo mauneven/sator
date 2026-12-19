@@ -95,6 +95,9 @@ pub fn rule_matches(rule: &RssRuleDto, feed_id: &str, item_title: &str) -> bool 
     }
 
     let must = rule.must_contain.trim();
+    let must_not = rule.must_not_contain.trim();
+    let mut lower_title: Option<String> = None;
+
     if !must.is_empty() {
         if rule.use_regex {
             let Ok(re) = RegexBuilder::new(must).case_insensitive(true).build() else {
@@ -104,16 +107,19 @@ pub fn rule_matches(rule: &RssRuleDto, feed_id: &str, item_title: &str) -> bool 
                 return false;
             }
         } else {
-            let lower = item_title.to_lowercase();
+            let lower = lower_title.get_or_insert_with(|| item_title.to_lowercase());
             for token in must.split_whitespace() {
-                if !lower.contains(&token.to_lowercase()) {
+                if token.bytes().all(|b| !b.is_ascii_uppercase()) && token.is_ascii() {
+                    if !lower.contains(token) {
+                        return false;
+                    }
+                } else if !lower.contains(&token.to_lowercase()) {
                     return false;
                 }
             }
         }
     }
 
-    let must_not = rule.must_not_contain.trim();
     if !must_not.is_empty() {
         if rule.use_regex {
             if let Ok(re) = RegexBuilder::new(must_not).case_insensitive(true).build() {
@@ -122,9 +128,13 @@ pub fn rule_matches(rule: &RssRuleDto, feed_id: &str, item_title: &str) -> bool 
                 }
             }
         } else {
-            let lower = item_title.to_lowercase();
+            let lower = lower_title.get_or_insert_with(|| item_title.to_lowercase());
             for token in must_not.split_whitespace() {
-                if lower.contains(&token.to_lowercase()) {
+                if token.bytes().all(|b| !b.is_ascii_uppercase()) && token.is_ascii() {
+                    if lower.contains(token) {
+                        return false;
+                    }
+                } else if lower.contains(&token.to_lowercase()) {
                     return false;
                 }
             }
@@ -226,6 +236,9 @@ fn strip_cdata(s: &str) -> &str {
 }
 
 fn decode_xml_entities(input: String) -> String {
+    if !input.contains('&') {
+        return input;
+    }
     input
         .replace("&amp;", "&")
         .replace("&lt;", "<")

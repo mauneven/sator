@@ -25,9 +25,9 @@ public sealed partial class MainWindow : Window
     private readonly AppWindow _appWindow;
     private readonly DispatcherTimer _pollTimer;
     private SystemTrayIcon? _tray;
-    private readonly PiecesMapControl _piecesMap = new();
-    private readonly SpeedChartControl _inspectorSpeedChart = new();
-    private readonly SpeedChartControl _fullSpeedChart = new();
+    private PiecesMapControl? _piecesMap;
+    private SpeedChartControl? _inspectorSpeedChart;
+    private SpeedChartControl? _fullSpeedChart;
     private readonly SmoothNumberAnimator _numAnim = new();
     private readonly CompletionNotificationTracker _completionNotifications = new();
 
@@ -53,13 +53,24 @@ public sealed partial class MainWindow : Window
     private string _lastRowOrderSig = string.Empty;
     private string _lastSidebarSig = string.Empty;
     private string _lastDetailRefreshKey = string.Empty;
+    private string _lastTrackersRenderSig = string.Empty;
+    private string _lastPeersRenderSig = string.Empty;
     private string _lastLogSig = string.Empty;
+    private string _lastStatusBarSig = string.Empty;
+    private string _lastPollIdleSig = string.Empty;
+    private ulong _lastTrayDownBps = ulong.MaxValue;
+    private ulong _lastTrayUpBps = ulong.MaxValue;
+    private bool _tooltipsApplied;
+    private bool _hasAppliedNonEnglish;
     private string? _lastAnimatedInspectorHash;
     private ulong? _lastFilesRenderedTorrentId;
     private int _lastFilesRenderedCount = -1;
     private readonly Dictionary<string, TransferRowRefs> _rowCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(int Index, CheckBox Box, TextBlock PctText)> _inspectorFileRows = new();
+    private (TextBlock Key, TextBlock Val)[]? _generalKvRows;
+    private bool _generalKvThemeDirty = true;
     private readonly IReadOnlyList<string> _startupInputs;
+    private readonly Task<(bool Ok, string? Error)>? _prestartedEngineInit;
     private readonly Queue<string> _pendingExternalInputs = new();
     private Task? _engineInitTask;
     private bool _engineReady;
@@ -68,6 +79,18 @@ public sealed partial class MainWindow : Window
     private bool _rootLoaded;
     private bool _isProcessingExternalQueue;
     private bool _isWindowClosed;
+
+    // Lazy x:Load="False" subtree realization flags
+    private bool _emptyStateLoaded;
+    private bool _inspectorGeneralLoaded;
+    private bool _inspectorTrackersLoaded;
+    private bool _inspectorPeersLoaded;
+    private bool _inspectorContentLoaded;
+    private bool _inspectorSpeedLoaded;
+    private bool _rssPageLoaded;
+    private bool _speedPageLoaded;
+    private bool _logPageLoaded;
+    private bool _settingsPageLoaded;
 
     private const int SW_SHOW = 5;
     private const int SW_RESTORE = 9;
@@ -121,65 +144,161 @@ public sealed partial class MainWindow : Window
             (int)Math.Round(heightDip * scale));
     }
 
-    // Reusable zero-allocation brushes (Dark/OLED & native Windows 11 Light Mode)
-    private readonly SolidColorBrush _brushTransparent = new(Colors.Transparent);
-    private readonly SolidColorBrush _brushBlack = new(Colors.Black);
-    private readonly SolidColorBrush _brushOledSurface = new(Color.FromArgb(255, 8, 9, 12));
-    private readonly SolidColorBrush _brushOledPanel = new(Color.FromArgb(255, 13, 15, 20));
-    private readonly SolidColorBrush _brushOledBorder = new(Color.FromArgb(28, 255, 255, 255));
-    private readonly SolidColorBrush _brushSolidDark = new(Color.FromArgb(255, 22, 24, 29));
-    private readonly SolidColorBrush _brushSolidLight = new(Color.FromArgb(255, 243, 244, 248));
-    private readonly SolidColorBrush _brushDarkSurface = new(Color.FromArgb(180, 28, 31, 38));
-    private readonly SolidColorBrush _brushDarkSolidSurface = new(Color.FromArgb(255, 28, 31, 38));
-    private readonly SolidColorBrush _brushDarkPanel = new(Color.FromArgb(195, 22, 25, 31));
-    private readonly SolidColorBrush _brushDarkBorder = new(Color.FromArgb(24, 255, 255, 255));
-    private readonly SolidColorBrush _brushLightSurface = new(Color.FromArgb(204, 255, 255, 255));       // #CCFFFFFF
-    private readonly SolidColorBrush _brushLightSolidSurface = new(Color.FromArgb(230, 255, 255, 255));  // #E6FFFFFF
-    private readonly SolidColorBrush _brushLightPanel = new(Color.FromArgb(228, 246, 247, 251));         // #E4F6F7FB
-    private readonly SolidColorBrush _brushLightHeaderBg = new(Color.FromArgb(10, 0, 0, 0));
-    private readonly SolidColorBrush _brushDarkHeaderBg = new(Color.FromArgb(10, 255, 255, 255));
-    private readonly SolidColorBrush _brushLightBorder = new(Color.FromArgb(20, 0, 0, 0));               // #14000000
+    // Lazy zero-allocation theme brushes (only instantiate brushes for the active theme — avoids 40+ WinRT COM allocations before Frame 1)
+    private SolidColorBrush? _brushTransparentBacking;
+    private SolidColorBrush _brushTransparent => _brushTransparentBacking ??= new(Colors.Transparent);
+    private SolidColorBrush? _brushBlackBacking;
+    private SolidColorBrush _brushBlack => _brushBlackBacking ??= new(Colors.Black);
+    private SolidColorBrush? _brushOledSurfaceBacking;
+    private SolidColorBrush _brushOledSurface => _brushOledSurfaceBacking ??= new(Color.FromArgb(255, 8, 9, 12));
+    private SolidColorBrush? _brushOledPanelBacking;
+    private SolidColorBrush _brushOledPanel => _brushOledPanelBacking ??= new(Color.FromArgb(255, 13, 15, 20));
+    private SolidColorBrush? _brushOledBorderBacking;
+    private SolidColorBrush _brushOledBorder => _brushOledBorderBacking ??= new(Color.FromArgb(28, 255, 255, 255));
+    private SolidColorBrush? _brushSolidDarkBacking;
+    private SolidColorBrush _brushSolidDark => _brushSolidDarkBacking ??= new(Color.FromArgb(255, 22, 24, 29));
+    private SolidColorBrush? _brushSolidLightBacking;
+    private SolidColorBrush _brushSolidLight => _brushSolidLightBacking ??= new(Color.FromArgb(255, 243, 244, 248));
+    private SolidColorBrush? _brushDarkSurfaceBacking;
+    private SolidColorBrush _brushDarkSurface => _brushDarkSurfaceBacking ??= new(Color.FromArgb(180, 28, 31, 38));
+    private SolidColorBrush? _brushDarkSolidSurfaceBacking;
+    private SolidColorBrush _brushDarkSolidSurface => _brushDarkSolidSurfaceBacking ??= new(Color.FromArgb(255, 28, 31, 38));
+    private SolidColorBrush? _brushDarkPanelBacking;
+    private SolidColorBrush _brushDarkPanel => _brushDarkPanelBacking ??= new(Color.FromArgb(195, 22, 25, 31));
+    private SolidColorBrush? _brushDarkBorderBacking;
+    private SolidColorBrush _brushDarkBorder => _brushDarkBorderBacking ??= new(Color.FromArgb(24, 255, 255, 255));
+    private SolidColorBrush? _brushLightSurfaceBacking;
+    private SolidColorBrush _brushLightSurface => _brushLightSurfaceBacking ??= new(Color.FromArgb(204, 255, 255, 255));
+    private SolidColorBrush? _brushLightSolidSurfaceBacking;
+    private SolidColorBrush _brushLightSolidSurface => _brushLightSolidSurfaceBacking ??= new(Color.FromArgb(230, 255, 255, 255));
+    private SolidColorBrush? _brushLightPanelBacking;
+    private SolidColorBrush _brushLightPanel => _brushLightPanelBacking ??= new(Color.FromArgb(228, 246, 247, 251));
+    private SolidColorBrush? _brushLightHeaderBgBacking;
+    private SolidColorBrush _brushLightHeaderBg => _brushLightHeaderBgBacking ??= new(Color.FromArgb(10, 0, 0, 0));
+    private SolidColorBrush? _brushDarkHeaderBgBacking;
+    private SolidColorBrush _brushDarkHeaderBg => _brushDarkHeaderBgBacking ??= new(Color.FromArgb(10, 255, 255, 255));
+    private SolidColorBrush? _brushLightBorderBacking;
+    private SolidColorBrush _brushLightBorder => _brushLightBorderBacking ??= new(Color.FromArgb(20, 0, 0, 0));
 
-    // Theme-aware typography & control brushes (never rely on Application.Current.Resources which ignores RequestedTheme)
-    private readonly SolidColorBrush _brushTextPrimaryDark = new(Color.FromArgb(242, 255, 255, 255));    // #F2FFFFFF
-    private readonly SolidColorBrush _brushTextSecondaryDark = new(Color.FromArgb(179, 255, 255, 255));  // #B3FFFFFF
-    private readonly SolidColorBrush _brushTextTertiaryDark = new(Color.FromArgb(128, 255, 255, 255));   // #80FFFFFF
-    private readonly SolidColorBrush _brushTextPrimaryLight = new(Color.FromArgb(228, 0, 0, 0));         // #E4000000
-    private readonly SolidColorBrush _brushTextSecondaryLight = new(Color.FromArgb(158, 0, 0, 0));       // #9E000000
-    private readonly SolidColorBrush _brushTextTertiaryLight = new(Color.FromArgb(114, 0, 0, 0));        // #72000000
+    private SolidColorBrush? _brushTextPrimaryDarkBacking;
+    private SolidColorBrush _brushTextPrimaryDark => _brushTextPrimaryDarkBacking ??= new(Color.FromArgb(242, 255, 255, 255));
+    private SolidColorBrush? _brushTextSecondaryDarkBacking;
+    private SolidColorBrush _brushTextSecondaryDark => _brushTextSecondaryDarkBacking ??= new(Color.FromArgb(179, 255, 255, 255));
+    private SolidColorBrush? _brushTextTertiaryDarkBacking;
+    private SolidColorBrush _brushTextTertiaryDark => _brushTextTertiaryDarkBacking ??= new(Color.FromArgb(128, 255, 255, 255));
+    private SolidColorBrush? _brushTextPrimaryLightBacking;
+    private SolidColorBrush _brushTextPrimaryLight => _brushTextPrimaryLightBacking ??= new(Color.FromArgb(228, 0, 0, 0));
+    private SolidColorBrush? _brushTextSecondaryLightBacking;
+    private SolidColorBrush _brushTextSecondaryLight => _brushTextSecondaryLightBacking ??= new(Color.FromArgb(158, 0, 0, 0));
+    private SolidColorBrush? _brushTextTertiaryLightBacking;
+    private SolidColorBrush _brushTextTertiaryLight => _brushTextTertiaryLightBacking ??= new(Color.FromArgb(114, 0, 0, 0));
 
-    private readonly SolidColorBrush _brushControlFillDark = new(Color.FromArgb(16, 255, 255, 255));
-    private readonly SolidColorBrush _brushControlFillLight = new(Color.FromArgb(196, 255, 255, 255));
-    private readonly SolidColorBrush _brushControlStrokeDark = new(Color.FromArgb(28, 255, 255, 255));
-    private readonly SolidColorBrush _brushControlStrokeLight = new(Color.FromArgb(24, 0, 0, 0));
+    private SolidColorBrush? _brushControlFillDarkBacking;
+    private SolidColorBrush _brushControlFillDark => _brushControlFillDarkBacking ??= new(Color.FromArgb(16, 255, 255, 255));
+    private SolidColorBrush? _brushControlFillLightBacking;
+    private SolidColorBrush _brushControlFillLight => _brushControlFillLightBacking ??= new(Color.FromArgb(196, 255, 255, 255));
+    private SolidColorBrush? _brushControlStrokeDarkBacking;
+    private SolidColorBrush _brushControlStrokeDark => _brushControlStrokeDarkBacking ??= new(Color.FromArgb(28, 255, 255, 255));
+    private SolidColorBrush? _brushControlStrokeLightBacking;
+    private SolidColorBrush _brushControlStrokeLight => _brushControlStrokeLightBacking ??= new(Color.FromArgb(24, 0, 0, 0));
 
-    private readonly SolidColorBrush _brushProgressTrackDark = new(Color.FromArgb(28, 255, 255, 255));
-    private readonly SolidColorBrush _brushProgressTrackLight = new(Color.FromArgb(20, 0, 0, 0));        // #14000000
-    private readonly SolidColorBrush _brushCountPillDark = new(Color.FromArgb(24, 255, 255, 255));
-    private readonly SolidColorBrush _brushCountPillLight = new(Color.FromArgb(16, 0, 0, 0));
-    private readonly SolidColorBrush _brushInkOnBright = new(Color.FromArgb(255, 10, 14, 20));
-    private readonly SolidColorBrush _brushWhite = new(Colors.White);
+    private SolidColorBrush? _brushProgressTrackDarkBacking;
+    private SolidColorBrush _brushProgressTrackDark => _brushProgressTrackDarkBacking ??= new(Color.FromArgb(28, 255, 255, 255));
+    private SolidColorBrush? _brushProgressTrackLightBacking;
+    private SolidColorBrush _brushProgressTrackLight => _brushProgressTrackLightBacking ??= new(Color.FromArgb(20, 0, 0, 0));
+    private SolidColorBrush? _brushCountPillDarkBacking;
+    private SolidColorBrush _brushCountPillDark => _brushCountPillDarkBacking ??= new(Color.FromArgb(24, 255, 255, 255));
+    private SolidColorBrush? _brushCountPillLightBacking;
+    private SolidColorBrush _brushCountPillLight => _brushCountPillLightBacking ??= new(Color.FromArgb(16, 0, 0, 0));
+    private SolidColorBrush? _brushInkOnBrightBacking;
+    private SolidColorBrush _brushInkOnBright => _brushInkOnBrightBacking ??= new(Color.FromArgb(255, 10, 14, 20));
+    private SolidColorBrush? _brushWhiteBacking;
+    private SolidColorBrush _brushWhite => _brushWhiteBacking ??= new(Colors.White);
 
-    // Semantic colors: luminous in Dark/OLED, rich high-contrast saturated in Light Mode
-    private readonly SolidColorBrush _brushSkyDark = new(Color.FromArgb(255, 56, 189, 248));             // #38BDF8
-    private readonly SolidColorBrush _brushSkyLight = new(Color.FromArgb(255, 2, 132, 199));             // #0284C7
-    private readonly SolidColorBrush _brushGreenDark = new(Color.FromArgb(255, 52, 211, 153));           // #34D399
-    private readonly SolidColorBrush _brushGreenLight = new(Color.FromArgb(255, 5, 150, 105));           // #059669
-    private readonly SolidColorBrush _brushAmberDark = new(Color.FromArgb(255, 245, 158, 11));           // #F59E0B
-    private readonly SolidColorBrush _brushAmberLight = new(Color.FromArgb(255, 217, 119, 6));           // #D97706
-    private readonly SolidColorBrush _brushRedDark = new(Color.FromArgb(255, 248, 113, 113));            // #F87171
-    private readonly SolidColorBrush _brushRedLight = new(Color.FromArgb(255, 220, 38, 38));             // #DC2626
-    private readonly SolidColorBrush _brushMutedDark = new(Color.FromArgb(255, 148, 163, 184));          // #94A3B8
-    private readonly SolidColorBrush _brushMutedLight = new(Color.FromArgb(255, 100, 116, 139));         // #64748B
+    private SolidColorBrush? _brushSkyDarkBacking;
+    private SolidColorBrush _brushSkyDark => _brushSkyDarkBacking ??= new(Color.FromArgb(255, 56, 189, 248));
+    private SolidColorBrush? _brushSkyLightBacking;
+    private SolidColorBrush _brushSkyLight => _brushSkyLightBacking ??= new(Color.FromArgb(255, 2, 132, 199));
+    private SolidColorBrush? _brushGreenDarkBacking;
+    private SolidColorBrush _brushGreenDark => _brushGreenDarkBacking ??= new(Color.FromArgb(255, 52, 211, 153));
+    private SolidColorBrush? _brushGreenLightBacking;
+    private SolidColorBrush _brushGreenLight => _brushGreenLightBacking ??= new(Color.FromArgb(255, 5, 150, 105));
+    private SolidColorBrush? _brushAmberDarkBacking;
+    private SolidColorBrush _brushAmberDark => _brushAmberDarkBacking ??= new(Color.FromArgb(255, 245, 158, 11));
+    private SolidColorBrush? _brushAmberLightBacking;
+    private SolidColorBrush _brushAmberLight => _brushAmberLightBacking ??= new(Color.FromArgb(255, 217, 119, 6));
+    private SolidColorBrush? _brushRedDarkBacking;
+    private SolidColorBrush _brushRedDark => _brushRedDarkBacking ??= new(Color.FromArgb(255, 248, 113, 113));
+    private SolidColorBrush? _brushRedLightBacking;
+    private SolidColorBrush _brushRedLight => _brushRedLightBacking ??= new(Color.FromArgb(255, 220, 38, 38));
+    private SolidColorBrush? _brushMutedDarkBacking;
+    private SolidColorBrush _brushMutedDark => _brushMutedDarkBacking ??= new(Color.FromArgb(255, 148, 163, 184));
+    private SolidColorBrush? _brushMutedLightBacking;
+    private SolidColorBrush _brushMutedLight => _brushMutedLightBacking ??= new(Color.FromArgb(255, 100, 116, 139));
 
-    private readonly SolidColorBrush _brushRowSelectedDark = new(Color.FromArgb(22, 255, 255, 255));
-    private readonly SolidColorBrush _brushRowSelectedLight = new(Color.FromArgb(14, 0, 0, 0));
-    private readonly SolidColorBrush _brushRowHoverDark = new(Color.FromArgb(11, 255, 255, 255));
-    private readonly SolidColorBrush _brushRowHoverLight = new(Color.FromArgb(8, 0, 0, 0));
-    private readonly SolidColorBrush _brushRowBorderSelectedDark = new(Color.FromArgb(30, 255, 255, 255));
-    private readonly SolidColorBrush _brushRowBorderSelectedLight = new(Color.FromArgb(24, 0, 0, 0));
-    private readonly SolidColorBrush _brushNavActiveDark = new(Color.FromArgb(18, 255, 255, 255));
-    private readonly SolidColorBrush _brushNavActiveLight = new(Color.FromArgb(13, 0, 0, 0));
+    private SolidColorBrush? _brushRowSelectedDarkBacking;
+    private SolidColorBrush _brushRowSelectedDark => _brushRowSelectedDarkBacking ??= new(Color.FromArgb(22, 255, 255, 255));
+    private SolidColorBrush? _brushRowHoverDarkBacking;
+    private SolidColorBrush _brushRowHoverDark => _brushRowHoverDarkBacking ??= new(Color.FromArgb(11, 255, 255, 255));
+    private SolidColorBrush? _brushRowHoverLightBacking;
+    private SolidColorBrush _brushRowHoverLight => _brushRowHoverLightBacking ??= new(Color.FromArgb(8, 0, 0, 0));
+    private SolidColorBrush? _brushRowBorderSelectedDarkBacking;
+    private SolidColorBrush _brushRowBorderSelectedDark => _brushRowBorderSelectedDarkBacking ??= new(Color.FromArgb(30, 255, 255, 255));
+    private SolidColorBrush? _brushNavActiveDarkBacking;
+    private SolidColorBrush _brushNavActiveDark => _brushNavActiveDarkBacking ??= new(Color.FromArgb(18, 255, 255, 255));
+    private SolidColorBrush? _brushNavActiveLightBacking;
+    private SolidColorBrush _brushNavActiveLight => _brushNavActiveLightBacking ??= new(Color.FromArgb(13, 0, 0, 0));
+    private SolidColorBrush? _brushAltSpeedBgDarkBacking;
+    private SolidColorBrush _brushAltSpeedBgDark => _brushAltSpeedBgDarkBacking ??= new(Color.FromArgb(42, 245, 158, 11));
+    private SolidColorBrush? _brushAltSpeedBgLightBacking;
+    private SolidColorBrush _brushAltSpeedBgLight => _brushAltSpeedBgLightBacking ??= new(Color.FromArgb(28, 217, 119, 6));
+
+    // Cached dynamic per-state row brushes (invalidated only when theme, accent, or progress style changes)
+    private readonly Dictionary<(Color Color, bool Dark, bool IsGlow), Brush> _progressFillBrushCache = new();
+    private readonly Dictionary<(Color Color, bool Dark), (SolidColorBrush Solid, SolidColorBrush BadgeBg)> _statusBrushCache = new();
+
+    private void InvalidateTransferBrushCache()
+    {
+        _progressFillBrushCache.Clear();
+        _statusBrushCache.Clear();
+    }
+
+    private Brush GetCachedProgressFillBrush(Color barColor, bool dark, bool isGlow)
+    {
+        var key = (barColor, dark, isGlow);
+        if (_progressFillBrushCache.TryGetValue(key, out var cached))
+            return cached;
+
+        Brush created;
+        if (isGlow)
+        {
+            var grad = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 0) };
+            grad.GradientStops.Add(new GradientStop { Color = Color.FromArgb(200, barColor.R, barColor.G, barColor.B), Offset = 0 });
+            grad.GradientStops.Add(new GradientStop { Color = Color.FromArgb(245, barColor.R, barColor.G, barColor.B), Offset = 1 });
+            created = grad;
+        }
+        else
+        {
+            created = new SolidColorBrush(Color.FromArgb(dark ? (byte)220 : (byte)235, barColor.R, barColor.G, barColor.B));
+        }
+
+        _progressFillBrushCache[key] = created;
+        return created;
+    }
+
+    private (SolidColorBrush Solid, SolidColorBrush BadgeBg) GetCachedStatusBrushes(Color badgeColor, bool dark)
+    {
+        var key = (badgeColor, dark);
+        if (_statusBrushCache.TryGetValue(key, out var cached))
+            return cached;
+
+        var pair = (
+            new SolidColorBrush(badgeColor),
+            new SolidColorBrush(Color.FromArgb(dark ? (byte)32 : (byte)24, badgeColor.R, badgeColor.G, badgeColor.B))
+        );
+        _statusBrushCache[key] = pair;
+        return pair;
+    }
 
     private bool IsSystemDarkTheme =>
         RootGrid.ActualTheme == ElementTheme.Dark
@@ -230,9 +349,12 @@ public sealed partial class MainWindow : Window
         public bool IsHovered { get; set; }
     }
 
-    public MainWindow(IReadOnlyList<string>? startupInputs = null)
+    public MainWindow(
+        IReadOnlyList<string>? startupInputs = null,
+        Task<(bool Ok, string? Error)>? prestartedEngineInit = null)
     {
         _startupInputs = startupInputs ?? Array.Empty<string>();
+        _prestartedEngineInit = prestartedEngineInit;
         InitializeComponent();
 
         _mainHwnd = WindowNative.GetWindowHandle(this);
@@ -241,17 +363,11 @@ public sealed partial class MainWindow : Window
 
         ConfigureWindowChrome();
 
-        PiecesMapHost.Child = _piecesMap;
-        InspectorSpeedChartHost.Child = _inspectorSpeedChart;
-        FullSpeedChartHost.Child = _fullSpeedChart;
-
         // Tabular figures on live numeric readouts so smooth animations never jitter horizontally
         Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(StatusDownText, FontNumeralAlignment.Tabular);
         Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(StatusUpText, FontNumeralAlignment.Tabular);
-        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(SpeedCardDownVal, FontNumeralAlignment.Tabular);
-        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(SpeedCardUpVal, FontNumeralAlignment.Tabular);
 
-        // Fast local settings preload (<0.2ms, zero native DLL init) so first paint uses exact language & layout
+        // Fast source-generated local settings preload (~0.1ms, zero reflection, zero native DLL load)
         _settings = CoreBridge.LoadCachedSettingsFast();
         L10n.Lang = string.IsNullOrWhiteSpace(_settings.Language)
             ? L10n.DetectSystemLanguage()
@@ -260,13 +376,18 @@ public sealed partial class MainWindow : Window
         InspectorPane.Visibility = _inspectorVisible ? Visibility.Visible : Visibility.Collapsed;
 
         InitPersonalization();
-        ApplyLocalization();
+        // Fast-path: XAML defaults are already exact English; skip redundant L10n dictionary init & 30+ WinRT Text writes on Frame 1
+        if (L10n.Lang != "en")
+        {
+            _hasAppliedNonEnglish = true;
+            ApplyLocalization();
+        }
 
         _appWindow.Closing += AppWindow_Closing;
         _appWindow.Changed += AppWindow_Changed;
         Closed += (_, _) => _isWindowClosed = true;
 
-        // Adaptive polling timer (starts once Rust engine finishes async post-first-frame init)
+        // Adaptive polling timer (starts once Rust engine finishes async init)
         _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _pollTimer.Tick += async (_, _) => await PollEngineAsync();
 
@@ -275,16 +396,116 @@ public sealed partial class MainWindow : Window
             if (_rootLoaded) return;
             _rootLoaded = true;
 
-            // Defer heavy work off first paint so the window is interactive immediately
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, () =>
+            // Attach engine completion immediately (already running in parallel since App.OnLaunched!)
+            _engineInitTask = InitializeEngineAsync();
+
+            // Defer non-frame-1 integrations cleanly to Low priority so Frame 1 paints with zero contention
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
                 if (_isWindowClosed) return;
+                ApplyToolbarTooltips();
                 InitSystemTray();
                 StartDeferredSupporterRefresh();
                 _ = Task.Run(() => ProtocolRegistration.EnsureRegisteredIfMissing());
-                _engineInitTask = InitializeEngineAsync();
             });
         };
+    }
+
+    // ==================== LAZY x:Load="False" SUBTREE REALIZATION ====================
+
+    private void EnsureEmptyStateLoaded()
+    {
+        if (_emptyStateLoaded) return;
+        _emptyStateLoaded = true;
+        _ = RootGrid.FindName(nameof(EmptyTransfersState));
+        ApplyEmptyStateLocalization();
+        ApplyAccentToButton(EmptyAddMagnetBtn);
+    }
+
+    private void EnsureInspectorGeneralLoaded()
+    {
+        if (_inspectorGeneralLoaded) return;
+        _inspectorGeneralLoaded = true;
+        _ = RootGrid.FindName(nameof(InspectorGeneralView));
+        _piecesMap ??= new PiecesMapControl();
+        PiecesMapHost.Child = _piecesMap;
+        PiecesLabel.Text = L10n.Get("gen_pieces");
+    }
+
+    private void EnsureInspectorTrackersLoaded()
+    {
+        if (_inspectorTrackersLoaded) return;
+        _inspectorTrackersLoaded = true;
+        _ = RootGrid.FindName(nameof(InspectorTrackersView));
+        AddTrackerInlineBtn.Content = L10n.Get("btn_add_tracker");
+        CopyMagnetInlineBtn.Content = L10n.Get("ctx_copy_magnet");
+    }
+
+    private void EnsureInspectorPeersLoaded()
+    {
+        if (_inspectorPeersLoaded) return;
+        _inspectorPeersLoaded = true;
+        _ = RootGrid.FindName(nameof(InspectorPeersView));
+    }
+
+    private void EnsureInspectorContentLoaded()
+    {
+        if (_inspectorContentLoaded) return;
+        _inspectorContentLoaded = true;
+        _ = RootGrid.FindName(nameof(InspectorContentView));
+        FilesSelectAllBtn.Content = L10n.Get("btn_select_all");
+        FilesSelectNoneBtn.Content = L10n.Get("btn_select_none");
+        FilesApplyBtn.Content = L10n.Get("btn_apply_selection");
+        ApplyAccentToButton(FilesApplyBtn);
+    }
+
+    private void EnsureInspectorSpeedLoaded()
+    {
+        if (_inspectorSpeedLoaded) return;
+        _inspectorSpeedLoaded = true;
+        _ = RootGrid.FindName(nameof(InspectorSpeedView));
+        _inspectorSpeedChart ??= new SpeedChartControl();
+        InspectorSpeedChartHost.Child = _inspectorSpeedChart;
+    }
+
+    private void EnsureRssPageLoaded()
+    {
+        if (_rssPageLoaded) return;
+        _rssPageLoaded = true;
+        _ = RootGrid.FindName(nameof(RssPage));
+        ApplyRssPageLocalization();
+        ApplyAccentToButton(RssAddFeedBtn);
+    }
+
+    private void EnsureSpeedPageLoaded()
+    {
+        if (_speedPageLoaded) return;
+        _speedPageLoaded = true;
+        _ = RootGrid.FindName(nameof(SpeedPage));
+        _fullSpeedChart ??= new SpeedChartControl();
+        FullSpeedChartHost.Child = _fullSpeedChart;
+        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(SpeedCardDownVal, FontNumeralAlignment.Tabular);
+        Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(SpeedCardUpVal, FontNumeralAlignment.Tabular);
+        ApplySpeedPageLocalization();
+    }
+
+    private void EnsureLogPageLoaded()
+    {
+        if (_logPageLoaded) return;
+        _logPageLoaded = true;
+        _ = RootGrid.FindName(nameof(LogPage));
+        ApplyLogPageLocalization();
+    }
+
+    private void EnsureSettingsPageLoaded()
+    {
+        if (_settingsPageLoaded) return;
+        _settingsPageLoaded = true;
+        _ = RootGrid.FindName(nameof(SettingsPage));
+        SetTrackersFeedback.Foreground = ThemeGreenBrush;
+        SettingsSavedHint.Foreground = ThemeGreenBrush;
+        ApplySettingsPageLocalization();
+        ApplyAccentToButton(SaveSettingsBtn);
     }
 
     private void InitSystemTray()
@@ -310,7 +531,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            var (ok, err) = await CoreBridge.InitAsync();
+            var (ok, err) = await (_prestartedEngineInit ?? CoreBridge.InitAsync());
             if (!ok)
                 App.LogDiagnostic($"CoreBridge.InitAsync warning: {err}");
             if (_isWindowClosed) return;
@@ -335,7 +556,7 @@ public sealed partial class MainWindow : Window
                 InspectorPane.Visibility = _inspectorVisible ? Visibility.Visible : Visibility.Collapsed;
             }
 
-            if (_settingsInitialized)
+            if (_settingsInitialized && _settingsPageLoaded)
                 LoadSettingsIntoControls();
 
             _engineReady = true;
@@ -352,13 +573,8 @@ public sealed partial class MainWindow : Window
             else if (_settings.StartMinimized)
                 HideToTray();
 
-            // Soft working-set trim once startup settles
-            _ = Task.Run(async () =>
-            {
-                await Task.Delay(4500).ConfigureAwait(false);
-                if (!_isWindowClosed)
-                    MemoryHelper.TrimMemory(aggressive: false);
-            });
+            // Coalesced compacting GC + OS working-set trim once startup settles
+            MemoryHelper.ScheduleStartupTrim(() => _isWindowClosed);
         }
         catch (Exception ex)
         {
@@ -380,6 +596,7 @@ public sealed partial class MainWindow : Window
 
     private void EnsureSettingsPagePopulated()
     {
+        EnsureSettingsPageLoaded();
         if (!_settingsInitialized)
         {
             _settingsInitialized = true;
@@ -420,15 +637,26 @@ public sealed partial class MainWindow : Window
 
     private void UpdateAdaptivePollInterval(EngineSnapshotDto? snap)
     {
+        int totalTorrents = snap?.Torrents.Count ?? 0;
         bool hasActiveDownloads = snap is not null
             && (snap.Session.DownSpeedBps > 0
                 || snap.Torrents.Any(t => t.State is "downloading" or "metadata" or "checking"));
         bool hasAnyActivity = hasActiveDownloads
             || (snap is not null && snap.Session.UpSpeedBps > 0);
 
-        TimeSpan desired = _isWindowHiddenOrMinimized
-            ? (hasActiveDownloads ? TimeSpan.FromSeconds(3) : TimeSpan.FromSeconds(10))
-            : (hasAnyActivity ? TimeSpan.FromSeconds(1) : TimeSpan.FromMilliseconds(2500));
+        TimeSpan desired;
+        if (_isWindowHiddenOrMinimized)
+        {
+            desired = hasActiveDownloads
+                ? TimeSpan.FromSeconds(3)
+                : (totalTorrents == 0 ? TimeSpan.FromSeconds(30) : TimeSpan.FromSeconds(15));
+        }
+        else
+        {
+            desired = hasAnyActivity
+                ? TimeSpan.FromSeconds(1)
+                : (totalTorrents == 0 ? TimeSpan.FromSeconds(4) : TimeSpan.FromMilliseconds(2500));
+        }
 
         if (_pollTimer.Interval != desired)
             _pollTimer.Interval = desired;
@@ -521,8 +749,11 @@ public sealed partial class MainWindow : Window
         TitleBrandText.Foreground = ThemeTextPrimaryBrush;
         StatusDownText.Foreground = ThemeSkyBrush;
         StatusUpText.Foreground = ThemeGreenBrush;
-        SetTrackersFeedback.Foreground = ThemeGreenBrush;
-        SettingsSavedHint.Foreground = ThemeGreenBrush;
+        if (_settingsPageLoaded)
+        {
+            SetTrackersFeedback.Foreground = ThemeGreenBrush;
+            SettingsSavedHint.Foreground = ThemeGreenBrush;
+        }
 
         if (_snapshot is not null)
             UpdateStatusBar(_snapshot.Session);
@@ -701,8 +932,13 @@ public sealed partial class MainWindow : Window
                     _tray?.ShowNotification(L10n.Get("notif_complete_title"), name);
             }
 
-            // Update tray tooltip (deduplicated inside SystemTrayIcon) and adapt poll frequency
-            _tray?.UpdateTooltip($"Sator · ↓ {TorrentFormatHelper.FormatSpeed(snap.Session.DownSpeedBps)} · ↑ {TorrentFormatHelper.FormatSpeed(snap.Session.UpSpeedBps)}");
+            // Update tray tooltip only when speed values change (zero string allocs when idle)
+            if (_tray is not null && (_lastTrayDownBps != snap.Session.DownSpeedBps || _lastTrayUpBps != snap.Session.UpSpeedBps))
+            {
+                _lastTrayDownBps = snap.Session.DownSpeedBps;
+                _lastTrayUpBps = snap.Session.UpSpeedBps;
+                _tray.UpdateTooltip($"Sator · ↓ {TorrentFormatHelper.FormatSpeed(snap.Session.DownSpeedBps)} · ↑ {TorrentFormatHelper.FormatSpeed(snap.Session.UpSpeedBps)}");
+            }
             UpdateAdaptivePollInterval(snap);
 
             // Zero-CPU background/tray mode: skip all UI patching, charts, and animations while hidden or minimized
@@ -714,11 +950,36 @@ public sealed partial class MainWindow : Window
 
             if (_activePage == "transfers")
             {
-                RenderTransfers(forceRebuild: false);
-                if (_inspectorVisible && _selectedTorrentId.HasValue)
-                    await RefreshSelectedDetailAsync(force: false);
-                else
-                    UpdateInspectorUi();
+                // Skip transfer-list LINQ sorting & inspector repaints when snapshot is completely idle and unchanged
+                var h = new HashCode();
+                h.Add(snap.Torrents.Count);
+                h.Add(snap.Session.DownSpeedBps);
+                h.Add(snap.Session.UpSpeedBps);
+                for (int i = 0; i < snap.Torrents.Count; i++)
+                {
+                    var ti = snap.Torrents[i];
+                    h.Add(ti.Id);
+                    h.Add(ti.State);
+                    h.Add(ti.Name);
+                    h.Add(ti.Category);
+                    h.Add(ti.Tags.Count);
+                    h.Add(ti.ProgressBytes);
+                    h.Add(ti.UploadedBytes);
+                    h.Add(ti.PeersConnected);
+                    h.Add(ti.PeersSeen);
+                    h.Add(ti.QueuePosition);
+                    h.Add(ti.Paused);
+                }
+                string pollSig = $"{h.ToHashCode()}|{_selectedTorrentId}|{_inspectorVisible}|{_inspectorTab}|{_statusFilter}|{_categoryFilter}|{_tagFilter}|{_searchQuery}|{_sortField}|{_sortAsc}|{IsDarkTheme}|{_personalization.AccentPreset}|{_personalization.RowDensity}|{_personalization.ProgressStyle}|{_personalization.StatusBadges}";
+                if (pollSig != _lastPollIdleSig)
+                {
+                    _lastPollIdleSig = pollSig;
+                    RenderTransfers(forceRebuild: false);
+                    if (_inspectorVisible && _selectedTorrentId.HasValue)
+                        await RefreshSelectedDetailAsync(force: false);
+                    else
+                        UpdateInspectorUi();
+                }
             }
             else if (_activePage == "speed")
             {
@@ -769,6 +1030,11 @@ public sealed partial class MainWindow : Window
     private void UpdateStatusBar(SessionStatsDto s)
     {
         bool dark = IsDarkTheme;
+        string sig = $"{s.DhtEnabled}|{s.DhtNodes}|{s.ListenPort}|{s.FreeDiskBytes}|{s.AltSpeedActive}|{s.EffectiveDownLimitKib}|{s.EffectiveUpLimitKib}|{s.DownSpeedBps}|{s.UpSpeedBps}|{dark}|{L10n.Lang}";
+        if (sig == _lastStatusBarSig)
+            return;
+        _lastStatusBarSig = sig;
+
         StatusDhtDot.Fill = !s.DhtEnabled ? ThemeMutedBrush : (s.DhtNodes > 0 ? ThemeGreenBrush : ThemeAmberBrush);
         StatusDhtText.Text = s.DhtEnabled
             ? $"{L10n.Get("status_dht")}: {s.DhtNodes}"
@@ -777,7 +1043,7 @@ public sealed partial class MainWindow : Window
         StatusDiskText.Text = $"{L10n.Get("status_free")}: {TorrentFormatHelper.FormatBytes(s.FreeDiskBytes)}";
 
         StatusAltSpeedBtn.Background = s.AltSpeedActive
-            ? new SolidColorBrush(dark ? Color.FromArgb(42, 245, 158, 11) : Color.FromArgb(28, 217, 119, 6))
+            ? (dark ? _brushAltSpeedBgDark : _brushAltSpeedBgLight)
             : _brushTransparent;
         StatusAltIcon.Foreground = s.AltSpeedActive ? ThemeAmberBrush : ThemeTextSecondaryBrush;
         StatusAltText.Foreground = s.AltSpeedActive ? ThemeAmberBrush : ThemeTextSecondaryBrush;
@@ -912,7 +1178,6 @@ public sealed partial class MainWindow : Window
     private Button AddSidebarFilterButton(StackPanel parent, string label, string glyph, int count, bool active, Action onClick)
     {
         bool dark = IsDarkTheme;
-        var accent = GetActiveAccentColor();
         var grid = new Grid();
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9, VerticalAlignment = VerticalAlignment.Center };
         left.Children.Add(new FontIcon
@@ -941,9 +1206,7 @@ public sealed partial class MainWindow : Window
                 Padding = new Thickness(6, 1, 6, 1),
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center,
-                Background = active
-                    ? new SolidColorBrush(Color.FromArgb(dark ? (byte)36 : (byte)24, accent.R, accent.G, accent.B))
-                    : ThemeCountPillBgBrush,
+                Background = active ? GetCachedAccentPillBg() : ThemeCountPillBgBrush,
                 Child = new TextBlock
                 {
                     Text = count.ToString(),
@@ -1040,7 +1303,15 @@ public sealed partial class MainWindow : Window
     {
         var items = GetFilteredAndSortedTorrents();
         bool hasItems = items.Count > 0;
-        EmptyTransfersState.Visibility = hasItems ? Visibility.Collapsed : Visibility.Visible;
+        if (!hasItems)
+        {
+            EnsureEmptyStateLoaded();
+            EmptyTransfersState.Visibility = Visibility.Visible;
+        }
+        else if (_emptyStateLoaded)
+        {
+            EmptyTransfersState.Visibility = Visibility.Collapsed;
+        }
 
         if (_selectedTorrentId.HasValue && !items.Any(t => t.Id == _selectedTorrentId.Value))
         {
@@ -1277,13 +1548,8 @@ public sealed partial class MainWindow : Window
         bool dark = IsDarkTheme;
         if (selected)
         {
-            var accent = GetActiveAccentColor();
-            r.Root.Background = dark
-                ? _brushRowSelectedDark
-                : new SolidColorBrush(Color.FromArgb(18, accent.R, accent.G, accent.B));
-            r.Root.BorderBrush = dark
-                ? _brushRowBorderSelectedDark
-                : new SolidColorBrush(Color.FromArgb(42, accent.R, accent.G, accent.B));
+            r.Root.Background = dark ? _brushRowSelectedDark : GetCachedRowSelectedLightBg();
+            r.Root.BorderBrush = dark ? _brushRowBorderSelectedDark : GetCachedRowSelectedLightBorder();
             r.SelectionPill.Background = GetActiveAccentBrush();
             r.SelectionPill.Opacity = 1;
         }
@@ -1318,12 +1584,18 @@ public sealed partial class MainWindow : Window
 
         r.NameText.Text = t.Name;
         r.NameText.Foreground = primaryBrush;
-        var metaParts = new List<string>();
-        if (!string.IsNullOrWhiteSpace(t.Category)) metaParts.Add(t.Category);
-        if (t.Tags.Count > 0) metaParts.Add(string.Join(" · ", t.Tags.Select(x => $"#{x}")));
-        r.SubMetaText.Text = metaParts.Count > 0 ? string.Join("  ·  ", metaParts) : t.InfoHash[..Math.Min(12, t.InfoHash.Length)];
+        bool hasCat = !string.IsNullOrWhiteSpace(t.Category);
+        bool hasTags = t.Tags.Count > 0;
+        if (hasCat && hasTags)
+            r.SubMetaText.Text = $"{t.Category}  ·  {string.Join(" · ", t.Tags.Select(static x => $"#{x}"))}";
+        else if (hasCat)
+            r.SubMetaText.Text = t.Category;
+        else if (hasTags)
+            r.SubMetaText.Text = string.Join(" · ", t.Tags.Select(static x => $"#{x}"));
+        else
+            r.SubMetaText.Text = t.InfoHash[..Math.Min(12, t.InfoHash.Length)];
         r.SubMetaText.Foreground = mutedBrush;
-        r.SubMetaText.Visibility = IsCompactDensity && metaParts.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        r.SubMetaText.Visibility = IsCompactDensity && !hasCat && !hasTags ? Visibility.Collapsed : Visibility.Visible;
 
         string nextSize = t.TotalBytes > 0 ? TorrentFormatHelper.FormatBytes(t.TotalBytes) : "—";
         bool sizeResolved = r.SizeText.Text == "—" && nextSize != "—";
@@ -1353,19 +1625,7 @@ public sealed partial class MainWindow : Window
             _ => accent
         };
 
-        Brush fillBrush;
-        if (ActiveProgressStyle == "glow")
-        {
-            var grad = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(1, 0) };
-            grad.GradientStops.Add(new GradientStop { Color = Color.FromArgb(200, barColor.R, barColor.G, barColor.B), Offset = 0 });
-            grad.GradientStops.Add(new GradientStop { Color = Color.FromArgb(245, barColor.R, barColor.G, barColor.B), Offset = 1 });
-            fillBrush = grad;
-        }
-        else
-        {
-            fillBrush = new SolidColorBrush(Color.FromArgb(dark ? (byte)220 : (byte)235, barColor.R, barColor.G, barColor.B));
-        }
-        r.ProgressFill.Background = fillBrush;
+        r.ProgressFill.Background = GetCachedProgressFillBrush(barColor, dark, ActiveProgressStyle == "glow");
         r.ProgressTrack.Background = ThemeProgressTrackBrush;
 
         // High-contrast crisp percentage inside the bar (compute luminance of fill bar)
@@ -1397,12 +1657,13 @@ public sealed partial class MainWindow : Window
         r.StatusText.Text = statusLabel;
         bool isLiveActivity = t.State is "downloading" or "seeding" or "metadata" or "checking";
         r.StatusDot.Visibility = isLiveActivity ? Visibility.Visible : Visibility.Collapsed;
-        r.StatusDot.Fill = new SolidColorBrush(badgeColor);
+        var (badgeSolidBrush, badgeBgBrush) = GetCachedStatusBrushes(badgeColor, dark);
+        r.StatusDot.Fill = badgeSolidBrush;
 
         if (ShowColoredStatusBadges)
         {
-            r.StatusBadge.Background = new SolidColorBrush(Color.FromArgb(dark ? (byte)32 : (byte)24, badgeColor.R, badgeColor.G, badgeColor.B));
-            r.StatusText.Foreground = new SolidColorBrush(badgeColor);
+            r.StatusBadge.Background = badgeBgBrush;
+            r.StatusText.Foreground = badgeSolidBrush;
         }
         else
         {
@@ -1684,16 +1945,68 @@ public sealed partial class MainWindow : Window
 
     // ==================== BOTTOM INSPECTOR ====================
 
+    private void CollapseAllInspectorViews()
+    {
+        if (_inspectorGeneralLoaded) InspectorGeneralView.Visibility = Visibility.Collapsed;
+        if (_inspectorTrackersLoaded) InspectorTrackersView.Visibility = Visibility.Collapsed;
+        if (_inspectorPeersLoaded) InspectorPeersView.Visibility = Visibility.Collapsed;
+        if (_inspectorContentLoaded) InspectorContentView.Visibility = Visibility.Collapsed;
+        if (_inspectorSpeedLoaded) InspectorSpeedView.Visibility = Visibility.Collapsed;
+    }
+
+    private void EnsureGeneralKvRowsBuilt()
+    {
+        if (_generalKvRows is not null)
+        {
+            if (_generalKvThemeDirty)
+            {
+                _generalKvThemeDirty = false;
+                var sec = ThemeTextSecondaryBrush;
+                var pri = ThemeTextPrimaryBrush;
+                string[] keys =
+                {
+                    L10n.Get("gen_downloaded"), L10n.Get("gen_uploaded"), L10n.Get("gen_down_speed"),
+                    L10n.Get("gen_up_speed"), L10n.Get("gen_wasted"), L10n.Get("gen_save_path"),
+                    L10n.Get("gen_hash"), L10n.Get("gen_added"), L10n.Get("gen_seeding_time"), L10n.Get("gen_category")
+                };
+                for (int i = 0; i < _generalKvRows.Length; i++)
+                {
+                    _generalKvRows[i].Key.Text = keys[i];
+                    _generalKvRows[i].Key.Foreground = sec;
+                    _generalKvRows[i].Val.Foreground = pri;
+                }
+            }
+            return;
+        }
+
+        _generalKvThemeDirty = false;
+        string[] labels =
+        {
+            L10n.Get("gen_downloaded"), L10n.Get("gen_uploaded"), L10n.Get("gen_down_speed"),
+            L10n.Get("gen_up_speed"), L10n.Get("gen_wasted"), L10n.Get("gen_save_path"),
+            L10n.Get("gen_hash"), L10n.Get("gen_added"), L10n.Get("gen_seeding_time"), L10n.Get("gen_category")
+        };
+
+        _generalKvRows = new (TextBlock Key, TextBlock Val)[10];
+        GeneralTransferCol.Children.Clear();
+        GeneralInfoCol.Children.Clear();
+        for (int i = 0; i < 10; i++)
+        {
+            var (grid, kTb, vTb) = MakeKvRow(labels[i], string.Empty);
+            _generalKvRows[i] = (kTb, vTb);
+            if (i < 5) GeneralTransferCol.Children.Add(grid);
+            else GeneralInfoCol.Children.Add(grid);
+        }
+    }
+
     private void UpdateInspectorUi()
     {
         UpdateInspectorTabStyles();
         if (_inspectorTab == "speed")
         {
             InspectorEmptyHint.Visibility = Visibility.Collapsed;
-            InspectorGeneralView.Visibility = Visibility.Collapsed;
-            InspectorTrackersView.Visibility = Visibility.Collapsed;
-            InspectorPeersView.Visibility = Visibility.Collapsed;
-            InspectorContentView.Visibility = Visibility.Collapsed;
+            CollapseAllInspectorViews();
+            EnsureInspectorSpeedLoaded();
             InspectorSpeedView.Visibility = Visibility.Visible;
             RefreshCharts();
             return;
@@ -1708,11 +2021,7 @@ public sealed partial class MainWindow : Window
         {
             _lastAnimatedInspectorHash = null;
             InspectorSelectedName.Text = string.Empty;
-            InspectorGeneralView.Visibility = Visibility.Collapsed;
-            InspectorTrackersView.Visibility = Visibility.Collapsed;
-            InspectorPeersView.Visibility = Visibility.Collapsed;
-            InspectorContentView.Visibility = Visibility.Collapsed;
-            InspectorSpeedView.Visibility = Visibility.Collapsed;
+            CollapseAllInspectorViews();
             InspectorEmptyHint.Visibility = Visibility.Visible;
             return;
         }
@@ -1723,38 +2032,42 @@ public sealed partial class MainWindow : Window
         InspectorEmptyHint.Visibility = Visibility.Collapsed;
         InspectorSelectedName.Text = selected.Name;
 
-        InspectorGeneralView.Visibility = _inspectorTab == "general" ? Visibility.Visible : Visibility.Collapsed;
-        InspectorTrackersView.Visibility = _inspectorTab == "trackers" ? Visibility.Visible : Visibility.Collapsed;
-        InspectorPeersView.Visibility = _inspectorTab == "peers" ? Visibility.Visible : Visibility.Collapsed;
-        InspectorContentView.Visibility = _inspectorTab == "content" ? Visibility.Visible : Visibility.Collapsed;
-        InspectorSpeedView.Visibility = Visibility.Collapsed;
-
-        if (inspectorTorrentChanged)
-            AnimateInspectorActiveView();
+        CollapseAllInspectorViews();
 
         bool dark = IsDarkTheme;
 
         if (_inspectorTab == "general")
         {
-            _piecesMap.UpdatePieces(selected.InfoHash, detail.PieceBuckets, detail.TotalPieces, selected.Finished, GetActiveAccentColor(), dark);
+            EnsureInspectorGeneralLoaded();
+            InspectorGeneralView.Visibility = Visibility.Visible;
+            if (inspectorTorrentChanged) AnimateInspectorActiveView();
+
+            _piecesMap?.UpdatePieces(selected.InfoHash, detail.PieceBuckets, detail.TotalPieces, selected.Finished, GetActiveAccentColor(), dark);
             PiecesSummaryText.Text = $"{detail.HavePieces} / {detail.TotalPieces}";
 
-            GeneralTransferCol.Children.Clear();
-            GeneralTransferCol.Children.Add(MakeKvRow(L10n.Get("gen_downloaded"), $"{TorrentFormatHelper.FormatBytes(selected.ProgressBytes)} / {TorrentFormatHelper.FormatBytes(selected.TotalBytes)}"));
-            GeneralTransferCol.Children.Add(MakeKvRow(L10n.Get("gen_uploaded"), $"{TorrentFormatHelper.FormatBytes(selected.UploadedBytes)}  ({L10n.Get("col_ratio")} {TorrentFormatHelper.FormatRatio(selected.Ratio)})"));
-            GeneralTransferCol.Children.Add(MakeKvRow(L10n.Get("gen_down_speed"), $"{TorrentFormatHelper.FormatSpeed(selected.DownSpeedBps)} ({TorrentFormatHelper.FormatSpeedLimit(selected.DownLimitKib)})"));
-            GeneralTransferCol.Children.Add(MakeKvRow(L10n.Get("gen_up_speed"), $"{TorrentFormatHelper.FormatSpeed(selected.UpSpeedBps)} ({TorrentFormatHelper.FormatSpeedLimit(selected.UpLimitKib)})"));
-            GeneralTransferCol.Children.Add(MakeKvRow(L10n.Get("gen_wasted"), TorrentFormatHelper.FormatBytes(detail.WastedBytes)));
-
-            GeneralInfoCol.Children.Clear();
-            GeneralInfoCol.Children.Add(MakeKvRow(L10n.Get("gen_save_path"), detail.SavePath));
-            GeneralInfoCol.Children.Add(MakeKvRow(L10n.Get("gen_hash"), detail.InfoHash));
-            GeneralInfoCol.Children.Add(MakeKvRow(L10n.Get("gen_added"), TorrentFormatHelper.FormatTimestamp(selected.AddedUnixMs)));
-            GeneralInfoCol.Children.Add(MakeKvRow(L10n.Get("gen_seeding_time"), TorrentFormatHelper.FormatDuration(selected.SeedingSeconds)));
-            GeneralInfoCol.Children.Add(MakeKvRow(L10n.Get("gen_category"), string.IsNullOrWhiteSpace(selected.Category) ? "—" : selected.Category));
+            EnsureGeneralKvRowsBuilt();
+            var rows = _generalKvRows!;
+            rows[0].Val.Text = $"{TorrentFormatHelper.FormatBytes(selected.ProgressBytes)} / {TorrentFormatHelper.FormatBytes(selected.TotalBytes)}";
+            rows[1].Val.Text = $"{TorrentFormatHelper.FormatBytes(selected.UploadedBytes)}  ({L10n.Get("col_ratio")} {TorrentFormatHelper.FormatRatio(selected.Ratio)})";
+            rows[2].Val.Text = $"{TorrentFormatHelper.FormatSpeed(selected.DownSpeedBps)} ({TorrentFormatHelper.FormatSpeedLimit(selected.DownLimitKib)})";
+            rows[3].Val.Text = $"{TorrentFormatHelper.FormatSpeed(selected.UpSpeedBps)} ({TorrentFormatHelper.FormatSpeedLimit(selected.UpLimitKib)})";
+            rows[4].Val.Text = TorrentFormatHelper.FormatBytes(detail.WastedBytes);
+            rows[5].Val.Text = detail.SavePath;
+            rows[6].Val.Text = detail.InfoHash;
+            rows[7].Val.Text = TorrentFormatHelper.FormatTimestamp(selected.AddedUnixMs);
+            rows[8].Val.Text = TorrentFormatHelper.FormatDuration(selected.SeedingSeconds);
+            rows[9].Val.Text = string.IsNullOrWhiteSpace(selected.Category) ? "—" : selected.Category;
         }
         else if (_inspectorTab == "trackers")
         {
+            EnsureInspectorTrackersLoaded();
+            InspectorTrackersView.Visibility = Visibility.Visible;
+            if (inspectorTorrentChanged) AnimateInspectorActiveView();
+
+            string trSig = $"{detail.Id}|{detail.Trackers.Count}|{dark}|{L10n.Lang}|{string.Join("|", detail.Trackers.Select(static x => x.Url + ":" + x.Status))}";
+            if (trSig == _lastTrackersRenderSig) return;
+            _lastTrackersRenderSig = trSig;
+
             InspectorTrackersList.Children.Clear();
             foreach (var tr in detail.Trackers)
             {
@@ -1806,6 +2119,17 @@ public sealed partial class MainWindow : Window
         }
         else if (_inspectorTab == "peers")
         {
+            EnsureInspectorPeersLoaded();
+            InspectorPeersView.Visibility = Visibility.Visible;
+            if (inspectorTorrentChanged) AnimateInspectorActiveView();
+
+            ulong peerSum = 0;
+            for (int i = 0; i < detail.Peers.Count; i++)
+                peerSum += detail.Peers[i].DownloadedBytes + detail.Peers[i].UploadedBytes;
+            string pSig = $"{detail.Id}|{detail.Peers.Count}|{peerSum}|{dark}|{L10n.Lang}";
+            if (pSig == _lastPeersRenderSig) return;
+            _lastPeersRenderSig = pSig;
+
             InspectorPeersList.Children.Clear();
             foreach (var p in detail.Peers)
             {
@@ -1837,6 +2161,10 @@ public sealed partial class MainWindow : Window
         }
         else if (_inspectorTab == "content")
         {
+            EnsureInspectorContentLoaded();
+            InspectorContentView.Visibility = Visibility.Visible;
+            if (inspectorTorrentChanged) AnimateInspectorActiveView();
+
             if (_lastFilesRenderedTorrentId != detail.Id || _lastFilesRenderedCount != detail.Files.Count)
             {
                 _lastFilesRenderedTorrentId = detail.Id;
@@ -1872,7 +2200,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private Grid MakeKvRow(string key, string val)
+    private (Grid Row, TextBlock KeyText, TextBlock ValText) MakeKvRow(string key, string val)
     {
         var g = new Grid { ColumnSpacing = 8 };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(128) });
@@ -1883,7 +2211,7 @@ public sealed partial class MainWindow : Window
         Grid.SetColumn(v, 1);
         g.Children.Add(k);
         g.Children.Add(v);
-        return g;
+        return (g, k, v);
     }
 
     private void AddGridText(Grid g, int col, string text, HorizontalAlignment align)
@@ -1920,14 +2248,15 @@ public sealed partial class MainWindow : Window
         if (_snapshot is null || _isWindowHiddenOrMinimized) return;
         bool dark = IsDarkTheme;
         var (downC, upC) = GetSpeedChartColors();
-        if (_activePage == "transfers" && _inspectorVisible && _inspectorTab == "speed")
-            _inspectorSpeedChart.UpdateData(_snapshot.SpeedHistory, downC, upC, dark);
-        if (_activePage == "speed")
-            _fullSpeedChart.UpdateData(_snapshot.SpeedHistory, downC, upC, dark);
+        if (_activePage == "transfers" && _inspectorVisible && _inspectorTab == "speed" && _inspectorSpeedLoaded)
+            _inspectorSpeedChart?.UpdateData(_snapshot.SpeedHistory, downC, upC, dark);
+        if (_activePage == "speed" && _speedPageLoaded)
+            _fullSpeedChart?.UpdateData(_snapshot.SpeedHistory, downC, upC, dark);
     }
 
     private void UpdateSpeedPage(EngineSnapshotDto snap)
     {
+        if (!_speedPageLoaded) return;
         var s = snap.Session;
         _numAnim.AnimateTo("speed_card_down", s.DownSpeedBps, v =>
         {
@@ -1948,10 +2277,8 @@ public sealed partial class MainWindow : Window
 
     private void RefreshRssPage()
     {
-        if (!_engineReady) return;
+        if (!_engineReady || !_rssPageLoaded) return;
         var state = CoreBridge.GetRssState();
-        bool dark = IsDarkTheme;
-        var accent = GetActiveAccentColor();
         RssFeedsList.Children.Clear();
         foreach (var feed in state.Feeds)
         {
@@ -1966,7 +2293,7 @@ public sealed partial class MainWindow : Window
             {
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Left,
-                Background = sel ? new SolidColorBrush(Color.FromArgb(dark ? (byte)32 : (byte)22, accent.R, accent.G, accent.B)) : _brushTransparent,
+                Background = sel ? GetCachedAccentFeedBg() : _brushTransparent,
                 BorderThickness = new Thickness(0),
                 Content = new TextBlock { Text = $"{feed.Title} ({feed.Items.Count})", FontSize = 12, Foreground = ThemeTextPrimaryBrush, TextTrimming = TextTrimming.CharacterEllipsis }
             };
@@ -2035,7 +2362,7 @@ public sealed partial class MainWindow : Window
 
     private void RefreshLogPage()
     {
-        if (!_engineReady) return;
+        if (!_engineReady || !_logPageLoaded) return;
         var logs = CoreBridge.GetLogs();
         ulong lastTs = logs.Count > 0 ? logs[^1].TimestampUnixMs : 0;
         string sig = $"{logs.Count}|{lastTs}|{IsDarkTheme}";
@@ -2072,11 +2399,17 @@ public sealed partial class MainWindow : Window
         if (_activePage == page) return;
         _activePage = page;
 
+        // Realize target x:Load="False" page lazily on first visit
+        if (page == "rss") EnsureRssPageLoaded();
+        else if (page == "speed") EnsureSpeedPageLoaded();
+        else if (page == "log") EnsureLogPageLoaded();
+        else if (page == "settings") EnsureSettingsPageLoaded();
+
         TransfersPage.Visibility = page == "transfers" ? Visibility.Visible : Visibility.Collapsed;
-        RssPage.Visibility = page == "rss" ? Visibility.Visible : Visibility.Collapsed;
-        SpeedPage.Visibility = page == "speed" ? Visibility.Visible : Visibility.Collapsed;
-        LogPage.Visibility = page == "log" ? Visibility.Visible : Visibility.Collapsed;
-        SettingsPage.Visibility = page == "settings" ? Visibility.Visible : Visibility.Collapsed;
+        if (_rssPageLoaded) RssPage.Visibility = page == "rss" ? Visibility.Visible : Visibility.Collapsed;
+        if (_speedPageLoaded) SpeedPage.Visibility = page == "speed" ? Visibility.Visible : Visibility.Collapsed;
+        if (_logPageLoaded) LogPage.Visibility = page == "log" ? Visibility.Visible : Visibility.Collapsed;
+        if (_settingsPageLoaded) SettingsPage.Visibility = page == "settings" ? Visibility.Visible : Visibility.Collapsed;
 
         UIElement activeEl = page switch
         {
@@ -2351,15 +2684,15 @@ public sealed partial class MainWindow : Window
 
     private void AnimateInspectorActiveView()
     {
-        UIElement view = _inspectorTab switch
+        UIElement? view = _inspectorTab switch
         {
-            "trackers" => InspectorTrackersView,
-            "peers" => InspectorPeersView,
-            "content" => InspectorContentView,
-            "speed" => InspectorSpeedView,
-            _ => InspectorGeneralView
+            "trackers" => _inspectorTrackersLoaded ? InspectorTrackersView : null,
+            "peers" => _inspectorPeersLoaded ? InspectorPeersView : null,
+            "content" => _inspectorContentLoaded ? InspectorContentView : null,
+            "speed" => _inspectorSpeedLoaded ? InspectorSpeedView : null,
+            _ => _inspectorGeneralLoaded ? InspectorGeneralView : null
         };
-        if (view.Visibility == Visibility.Visible)
+        if (view is not null && view.Visibility == Visibility.Visible)
             AnimateFluentReveal(view);
     }
 
@@ -2582,8 +2915,25 @@ public sealed partial class MainWindow : Window
 
     // ==================== LOCALIZATION APPLICATION ====================
 
+    private void ApplyToolbarTooltips()
+    {
+        _tooltipsApplied = true;
+        ToolTipService.SetToolTip(ResumeBtn, L10n.Get("ctx_resume"));
+        ToolTipService.SetToolTip(PauseBtn, L10n.Get("ctx_pause"));
+        ToolTipService.SetToolTip(RemoveBtn, L10n.Get("ctx_remove"));
+        ToolTipService.SetToolTip(OpenFolderBtn, L10n.Get("ctx_open_folder"));
+        ToolTipService.SetToolTip(QueueUpBtn, L10n.Get("ctx_q_up"));
+        ToolTipService.SetToolTip(QueueDownBtn, L10n.Get("ctx_q_down"));
+        ToolTipService.SetToolTip(ResumeAllBtn, L10n.Get("tray_resume_all"));
+        ToolTipService.SetToolTip(PauseAllBtn, L10n.Get("tray_pause_all"));
+        ToolTipService.SetToolTip(ToggleInspectorBtn, L10n.Get("btn_toggle_inspector"));
+    }
+
     private void ApplyLocalization()
     {
+        _hasAppliedNonEnglish = _hasAppliedNonEnglish || L10n.Lang != "en";
+        _lastStatusBarSig = string.Empty;
+        _lastPollIdleSig = string.Empty;
         RootGrid.FlowDirection = L10n.IsRtl() ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
         SideStatusHeader.Text = L10n.Get("side_status");
@@ -2598,15 +2948,8 @@ public sealed partial class MainWindow : Window
         AddFileText.Text = L10n.Get("btn_open_torrent");
         CreateTorrentText.Text = L10n.Get("btn_create");
         SearchBox.PlaceholderText = L10n.Get("search_placeholder");
-        ToolTipService.SetToolTip(ResumeBtn, L10n.Get("ctx_resume"));
-        ToolTipService.SetToolTip(PauseBtn, L10n.Get("ctx_pause"));
-        ToolTipService.SetToolTip(RemoveBtn, L10n.Get("ctx_remove"));
-        ToolTipService.SetToolTip(OpenFolderBtn, L10n.Get("ctx_open_folder"));
-        ToolTipService.SetToolTip(QueueUpBtn, L10n.Get("ctx_q_up"));
-        ToolTipService.SetToolTip(QueueDownBtn, L10n.Get("ctx_q_down"));
-        ToolTipService.SetToolTip(ResumeAllBtn, L10n.Get("tray_resume_all"));
-        ToolTipService.SetToolTip(PauseAllBtn, L10n.Get("tray_pause_all"));
-        ToolTipService.SetToolTip(ToggleInspectorBtn, L10n.Get("btn_toggle_inspector"));
+        if (_tooltipsApplied)
+            ApplyToolbarTooltips();
 
         ColNameHeader.Text = L10n.Get("col_name");
         ColSizeHeader.Text = L10n.Get("col_size");
@@ -2618,24 +2961,47 @@ public sealed partial class MainWindow : Window
         ColRatioHeader.Text = L10n.Get("col_ratio");
         ColPeersHeader.Text = L10n.Get("col_peers");
 
-        EmptyTitleText.Text = L10n.Get("empty_title");
-        EmptySubtitleText.Text = L10n.Get("empty_subtitle");
-        EmptyAddMagnetBtn.Content = L10n.Get("btn_add_magnet");
-        EmptyAddFileBtn.Content = L10n.Get("btn_open_torrent");
+        if (_emptyStateLoaded) ApplyEmptyStateLocalization();
 
         TabGeneralText.Text = L10n.Get("tab_general");
         TabTrackersText.Text = L10n.Get("tab_trackers");
         TabPeersText.Text = L10n.Get("tab_peers");
         TabContentText.Text = L10n.Get("tab_content");
         TabSpeedText.Text = L10n.Get("tab_speed");
-        PiecesLabel.Text = L10n.Get("gen_pieces");
         InspectorEmptyHint.Text = L10n.Get("insp_empty");
-        AddTrackerInlineBtn.Content = L10n.Get("btn_add_tracker");
-        CopyMagnetInlineBtn.Content = L10n.Get("ctx_copy_magnet");
-        FilesSelectAllBtn.Content = L10n.Get("btn_select_all");
-        FilesSelectNoneBtn.Content = L10n.Get("btn_select_none");
-        FilesApplyBtn.Content = L10n.Get("btn_apply_selection");
+        _generalKvThemeDirty = true;
+        _lastTrackersRenderSig = string.Empty;
+        _lastPeersRenderSig = string.Empty;
 
+        if (_inspectorGeneralLoaded) PiecesLabel.Text = L10n.Get("gen_pieces");
+        if (_inspectorTrackersLoaded)
+        {
+            AddTrackerInlineBtn.Content = L10n.Get("btn_add_tracker");
+            CopyMagnetInlineBtn.Content = L10n.Get("ctx_copy_magnet");
+        }
+        if (_inspectorContentLoaded)
+        {
+            FilesSelectAllBtn.Content = L10n.Get("btn_select_all");
+            FilesSelectNoneBtn.Content = L10n.Get("btn_select_none");
+            FilesApplyBtn.Content = L10n.Get("btn_apply_selection");
+        }
+
+        if (_rssPageLoaded) ApplyRssPageLocalization();
+        if (_speedPageLoaded) ApplySpeedPageLocalization();
+        if (_logPageLoaded) ApplyLogPageLocalization();
+        if (_settingsPageLoaded) ApplySettingsPageLocalization();
+    }
+
+    private void ApplyEmptyStateLocalization()
+    {
+        EmptyTitleText.Text = L10n.Get("empty_title");
+        EmptySubtitleText.Text = L10n.Get("empty_subtitle");
+        EmptyAddMagnetBtn.Content = L10n.Get("btn_add_magnet");
+        EmptyAddFileBtn.Content = L10n.Get("btn_open_torrent");
+    }
+
+    private void ApplyRssPageLocalization()
+    {
         RssPageTitle.Text = L10n.Get("rss_title");
         RssPageSubtitle.Text = L10n.Get("rss_subtitle");
         RssAddFeedBtn.Content = L10n.Get("rss_add_feed");
@@ -2643,18 +3009,27 @@ public sealed partial class MainWindow : Window
         RssAddRuleBtn.Content = L10n.Get("rss_add_rule");
         RssFeedsHeader.Text = L10n.Get("rss_feeds");
         RssRulesHeader.Text = L10n.Get("rss_rules");
+    }
 
+    private void ApplySpeedPageLocalization()
+    {
         SpeedPageTitle.Text = L10n.Get("speed_title");
         SpeedPageSubtitle.Text = L10n.Get("speed_subtitle");
         SpeedCardDownLabel.Text = L10n.Get("col_down");
         SpeedCardUpLabel.Text = L10n.Get("col_up");
         SpeedCardPeersLabel.Text = L10n.Get("speed_peers");
         SpeedCardDhtLabel.Text = L10n.Get("speed_dht_uptime");
+    }
 
+    private void ApplyLogPageLocalization()
+    {
         LogPageTitle.Text = L10n.Get("nav_log");
         LogPageSubtitle.Text = L10n.Get("log_subtitle");
         ClearLogsBtn.Content = L10n.Get("btn_clear_log");
+    }
 
+    private void ApplySettingsPageLocalization()
+    {
         SettingsPageTitle.Text = L10n.Get("nav_settings");
         SettingsPageSubtitle.Text = L10n.Get("set_subtitle");
         SetDownloadsHeader.Text = L10n.Get("set_downloads_hdr");

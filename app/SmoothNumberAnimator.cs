@@ -19,6 +19,7 @@ public sealed class SmoothNumberAnimator
     }
 
     private readonly Dictionary<string, TweenEntry> _entries = new(StringComparer.Ordinal);
+    private readonly List<string> _removeScratch = new();
     private bool _subscribed;
 
     public void AnimateTo(string key, double target, Action<double> apply, double durationMs = 380.0, double epsilon = 0.05)
@@ -60,8 +61,16 @@ public sealed class SmoothNumberAnimator
 
     public void RemovePrefix(string prefix)
     {
-        var keys = _entries.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList();
-        foreach (var k in keys) _entries.Remove(k);
+        if (_entries.Count == 0) return;
+        _removeScratch.Clear();
+        foreach (var k in _entries.Keys)
+        {
+            if (k.StartsWith(prefix, StringComparison.Ordinal))
+                _removeScratch.Add(k);
+        }
+        for (int i = 0; i < _removeScratch.Count; i++)
+            _entries.Remove(_removeScratch[i]);
+        _removeScratch.Clear();
     }
 
     public void Clear()

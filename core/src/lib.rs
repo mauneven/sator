@@ -30,7 +30,7 @@ fn ok_json<T: Serialize>(data: T) -> *mut c_char {
         data: Some(data),
         error: None,
     };
-    to_c_string(serde_json::to_string(&env).unwrap_or_else(|_| "{\"ok\":false,\"error\":\"serialize\"}".to_string()))
+    serialize_envelope(&env)
 }
 
 fn err_json(msg: impl Into<String>) -> *mut c_char {
@@ -39,12 +39,20 @@ fn err_json(msg: impl Into<String>) -> *mut c_char {
         data: None,
         error: Some(msg.into()),
     };
-    to_c_string(serde_json::to_string(&env).unwrap_or_else(|_| "{\"ok\":false,\"error\":\"serialize\"}".to_string()))
+    serialize_envelope(&env)
 }
 
-fn to_c_string(s: String) -> *mut c_char {
-    CString::new(s)
-        .unwrap_or_else(|_| CString::new("{\"ok\":false,\"error\":\"nul\"}").expect("static valid"))
+fn serialize_envelope<T: Serialize>(env: &FfiEnvelope<T>) -> *mut c_char {
+    // Serialize directly into a single UTF-8 buffer with trailing NUL to avoid an extra String->CString copy.
+    let mut buf = Vec::with_capacity(512);
+    if serde_json::to_writer(&mut buf, env).is_ok() {
+        buf.push(0);
+        if let Ok(cs) = CString::from_vec_with_nul(buf) {
+            return cs.into_raw();
+        }
+    }
+    CString::new("{\"ok\":false,\"error\":\"serialize\"}")
+        .expect("static valid")
         .into_raw()
 }
 

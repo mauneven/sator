@@ -78,8 +78,6 @@ public static class ChartPalettes
 
 public static class PersonalizationStore
 {
-    private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
-
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Sator",
@@ -91,8 +89,8 @@ public static class PersonalizationStore
         {
             var file = path ?? DefaultPath;
             if (!File.Exists(file)) return PersonalizationState.Default;
-            var json = File.ReadAllText(file);
-            var parsed = JsonSerializer.Deserialize<PersonalizationState>(json);
+            var bytes = File.ReadAllBytes(file);
+            var parsed = JsonSerializer.Deserialize(bytes, SatorJsonContext.Default.PersonalizationState);
             return parsed?.Normalize() ?? PersonalizationState.Default;
         }
         catch { return PersonalizationState.Default; }
@@ -105,7 +103,7 @@ public static class PersonalizationStore
             var file = path ?? DefaultPath;
             var dir = Path.GetDirectoryName(file);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            File.WriteAllText(file, JsonSerializer.Serialize(state.Normalize(), JsonOpts));
+            File.WriteAllText(file, JsonSerializer.Serialize(state.Normalize(), SatorPrettyJsonContext.Default.PersonalizationState));
         }
         catch { }
     }

@@ -92,8 +92,12 @@ public partial class App : Application
 
         try
         {
-            // Activate the WinUI 3 window IMMEDIATELY (<150ms); Rust engine initializes asynchronously post-first-frame.
-            _window = new MainWindow(cliArgs);
+            // Overlap Rust engine initialization (DLL load + Tokio + librqbit Session) in parallel
+            // with WinUI 3 MainWindow XAML parsing so startup finishes concurrently!
+            var prestartedEngineInit = CoreBridge.InitAsync();
+
+            // Activate the WinUI 3 window IMMEDIATELY; deferred pages use x:Load="False".
+            _window = new MainWindow(cliArgs, prestartedEngineInit);
             _window.Activate();
             StartPipeListener();
         }
@@ -124,6 +128,10 @@ public partial class App : Application
         var token = _pipeCts.Token;
         _ = Task.Run(async () =>
         {
+            // Yield briefly so Frame 1 UI & engine startup get full CPU/ThreadPool priority
+            try { await Task.Delay(200, token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return; }
+
             while (!token.IsCancellationRequested)
             {
                 try

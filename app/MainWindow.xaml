@@ -339,6 +339,7 @@
                             </ScrollViewer>
 
                             <StackPanel x:Name="EmptyTransfersState"
+                                        x:Load="False"
                                         HorizontalAlignment="Center"
                                         VerticalAlignment="Center"
                                         Spacing="10"
@@ -408,7 +409,7 @@
                                 <!-- Inspector Body -->
                                 <Grid Grid.Row="1" Padding="14,10">
                                     <!-- Tab 1: General -->
-                                    <ScrollViewer x:Name="InspectorGeneralView" VerticalScrollBarVisibility="Auto">
+                                    <ScrollViewer x:Name="InspectorGeneralView" x:Load="False" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                                         <StackPanel Spacing="10">
                                             <StackPanel Spacing="5">
                                                 <Grid>
@@ -430,7 +431,7 @@
                                     </ScrollViewer>
 
                                     <!-- Tab 2: Trackers -->
-                                    <Grid x:Name="InspectorTrackersView" Visibility="Collapsed">
+                                    <Grid x:Name="InspectorTrackersView" x:Load="False" Visibility="Collapsed">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="*" />
@@ -445,12 +446,12 @@
                                     </Grid>
 
                                     <!-- Tab 3: Peers -->
-                                    <ScrollViewer x:Name="InspectorPeersView" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                                    <ScrollViewer x:Name="InspectorPeersView" x:Load="False" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                                         <StackPanel x:Name="InspectorPeersList" Spacing="3" />
                                     </ScrollViewer>
 
                                     <!-- Tab 4: Content (Selective File Downloads) -->
-                                    <Grid x:Name="InspectorContentView" Visibility="Collapsed">
+                                    <Grid x:Name="InspectorContentView" x:Load="False" Visibility="Collapsed">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="*" />
@@ -466,7 +467,7 @@
                                     </Grid>
 
                                     <!-- Tab 5: Embedded Live Speed Chart -->
-                                    <Grid x:Name="InspectorSpeedView" Visibility="Collapsed">
+                                    <Grid x:Name="InspectorSpeedView" x:Load="False" Visibility="Collapsed">
                                         <Border x:Name="InspectorSpeedChartHost" />
                                     </Grid>
 
@@ -476,14 +477,14 @@
                                                HorizontalAlignment="Center"
                                                VerticalAlignment="Center"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                               Visibility="Collapsed" />
+                                               Visibility="Visible" />
                                 </Grid>
                             </Grid>
                         </Border>
                     </Grid>
 
                     <!-- ==================== PAGE 2: RSS READER & AUTO-DOWNLOADER ==================== -->
-                    <Grid x:Name="RssPage" Grid.Row="0" Visibility="Collapsed" Padding="18,14">
+                    <Grid x:Name="RssPage" x:Load="False" Grid.Row="0" Visibility="Collapsed" Padding="18,14">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
@@ -536,7 +537,7 @@
                     </Grid>
 
                     <!-- ==================== PAGE 3: LIVE SPEED GRAPH ==================== -->
-                    <Grid x:Name="SpeedPage" Grid.Row="0" Visibility="Collapsed" Padding="18,14">
+                    <Grid x:Name="SpeedPage" x:Load="False" Grid.Row="0" Visibility="Collapsed" Padding="18,14">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
@@ -595,7 +596,7 @@
                     </Grid>
 
                     <!-- ==================== PAGE 4: EXECUTION LOG ==================== -->
-                    <Grid x:Name="LogPage" Grid.Row="0" Visibility="Collapsed" Padding="18,14">
+                    <Grid x:Name="LogPage" x:Load="False" Grid.Row="0" Visibility="Collapsed" Padding="18,14">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
@@ -615,7 +616,7 @@
                     </Grid>
 
                     <!-- ==================== PAGE 5: SETTINGS & PERSONALIZATION ==================== -->
-                    <ScrollViewer x:Name="SettingsPage" Grid.Row="0" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer x:Name="SettingsPage" x:Load="False" Grid.Row="0" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <Grid Padding="28,18,28,32">
                             <StackPanel Spacing="14" MaxWidth="960" HorizontalAlignment="Stretch">
                                 <StackPanel>

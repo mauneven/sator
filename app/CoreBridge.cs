@@ -2,6 +2,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Sator;
 
@@ -264,6 +265,36 @@ public sealed record FfiEnvelope<T>(
     [property: JsonPropertyName("error")] string? Error
 );
 
+[JsonSerializable(typeof(SatorSettingsDto))]
+[JsonSerializable(typeof(PersonalizationState))]
+[JsonSerializable(typeof(CategoryDto))]
+[JsonSerializable(typeof(AddTorrentRequestDto))]
+[JsonSerializable(typeof(CreateTorrentRequestDto))]
+[JsonSerializable(typeof(TorrentLimitsRequestDto))]
+[JsonSerializable(typeof(RssRuleDto))]
+[JsonSerializable(typeof(IReadOnlyList<int>))]
+[JsonSerializable(typeof(IReadOnlyList<string>))]
+[JsonSerializable(typeof(FfiEnvelope<bool>))]
+[JsonSerializable(typeof(FfiEnvelope<int>))]
+[JsonSerializable(typeof(FfiEnvelope<EngineSnapshotDto>))]
+[JsonSerializable(typeof(FfiEnvelope<TorrentDetailDto>))]
+[JsonSerializable(typeof(FfiEnvelope<PreviewTorrentDto>))]
+[JsonSerializable(typeof(FfiEnvelope<TorrentItemDto>))]
+[JsonSerializable(typeof(FfiEnvelope<List<CategoryDto>>))]
+[JsonSerializable(typeof(FfiEnvelope<List<string>>))]
+[JsonSerializable(typeof(FfiEnvelope<CreateTorrentResponseDto>))]
+[JsonSerializable(typeof(FfiEnvelope<SatorSettingsDto>))]
+[JsonSerializable(typeof(FfiEnvelope<RssStateDto>))]
+[JsonSerializable(typeof(FfiEnvelope<RssFeedDto>))]
+[JsonSerializable(typeof(FfiEnvelope<List<RssFeedDto>>))]
+[JsonSerializable(typeof(FfiEnvelope<List<RssRuleDto>>))]
+[JsonSerializable(typeof(FfiEnvelope<List<LogEntryDto>>))]
+internal sealed partial class SatorJsonContext : JsonSerializerContext;
+
+[JsonSourceGenerationOptions(WriteIndented = true)]
+[JsonSerializable(typeof(PersonalizationState))]
+internal sealed partial class SatorPrettyJsonContext : JsonSerializerContext;
+
 public static class CoreBridge
 {
     private const string DllName = "sator_core.dll";
@@ -387,36 +418,34 @@ public static class CoreBridge
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr sator_clear_logs();
 
-    private static string ConsumeString(IntPtr ptr)
+    private static unsafe (T? Data, string? Error) Unwrap<T>(IntPtr ptr, JsonTypeInfo<FfiEnvelope<T>> typeInfo)
     {
-        if (ptr == IntPtr.Zero) return "{}";
-        try { return Marshal.PtrToStringUTF8(ptr) ?? "{}"; }
-        finally { sator_free_string(ptr); }
-    }
-
-    private static (T? Data, string? Error) Unwrap<T>(IntPtr ptr)
-    {
+        if (ptr == IntPtr.Zero) return (default, "Internal error reading Rust response");
         try
         {
-            var json = ConsumeString(ptr);
-            var env = JsonSerializer.Deserialize<FfiEnvelope<JsonElement?>>(json);
+            // Zero-copy UTF-8 span directly over native C-string memory (1 single pass, zero intermediate string/DOM)
+            ReadOnlySpan<byte> utf8 = MemoryMarshal.CreateReadOnlySpanFromNullTerminated((byte*)ptr);
+            if (utf8.IsEmpty) return (default, "Internal error reading Rust response");
+            var env = JsonSerializer.Deserialize(utf8, typeInfo);
             if (env is null) return (default, "Internal error reading Rust response");
             if (!env.Ok) return (default, env.Error ?? "Unknown error");
-            if (env.Data is null || env.Data.Value.ValueKind == JsonValueKind.Null)
-                return (default, null);
-            return (env.Data.Value.Deserialize<T>(), null);
+            return (env.Data, null);
         }
         catch (Exception ex)
         {
             return (default, ex.Message);
         }
+        finally
+        {
+            sator_free_string(ptr);
+        }
     }
 
-    public static (bool Ok, string? Error) Init() => Unwrap<bool>(sator_init());
+    public static (bool Ok, string? Error) Init() => Unwrap(sator_init(), SatorJsonContext.Default.FfiEnvelopeBoolean);
     public static Task<(bool Ok, string? Error)> InitAsync() => Task.Run(Init);
     public static void Shutdown() => sator_shutdown();
 
-    /// Lightweight direct read of %LOCALAPPDATA%\Sator\settings.json (~0.2ms, zero native DLL load)
+    /// Lightweight direct read of %LOCALAPPDATA%\Sator\settings.json (~0.1ms, zero native DLL load, zero reflection)
     /// so MainWindow can apply language & layout immediately before first paint.
     public static SatorSettingsDto LoadCachedSettingsFast()
     {
@@ -427,8 +456,8 @@ public static class CoreBridge
                 "Sator",
                 "settings.json");
             if (!File.Exists(path)) return new SatorSettingsDto();
-            var json = File.ReadAllText(path);
-            return JsonSerializer.Deserialize<SatorSettingsDto>(json) ?? new SatorSettingsDto();
+            var bytes = File.ReadAllBytes(path);
+            return JsonSerializer.Deserialize(bytes, SatorJsonContext.Default.SatorSettingsDto) ?? new SatorSettingsDto();
         }
         catch
         {
@@ -437,98 +466,98 @@ public static class CoreBridge
     }
 
     public static (EngineSnapshotDto? Data, string? Error) GetSnapshot() =>
-        Unwrap<EngineSnapshotDto>(sator_get_snapshot());
+        Unwrap(sator_get_snapshot(), SatorJsonContext.Default.FfiEnvelopeEngineSnapshotDto);
 
     public static Task<(EngineSnapshotDto? Data, string? Error)> GetSnapshotAsync() =>
         Task.Run(GetSnapshot);
 
     public static (TorrentDetailDto? Data, string? Error) GetTorrentDetail(ulong id) =>
-        Unwrap<TorrentDetailDto>(sator_get_torrent_detail((nuint)id));
+        Unwrap(sator_get_torrent_detail((nuint)id), SatorJsonContext.Default.FfiEnvelopeTorrentDetailDto);
 
     public static Task<(TorrentDetailDto? Data, string? Error)> GetTorrentDetailAsync(ulong id) =>
         Task.Run(() => GetTorrentDetail(id));
 
     public static Task<(PreviewTorrentDto? Data, string? Error)> PreviewTorrentAsync(string source, bool isFilePath) =>
-        Task.Run(() => Unwrap<PreviewTorrentDto>(sator_preview_torrent(source, isFilePath)));
+        Task.Run(() => Unwrap(sator_preview_torrent(source, isFilePath), SatorJsonContext.Default.FfiEnvelopePreviewTorrentDto));
 
     public static Task<(TorrentItemDto? Data, string? Error)> AddTorrentAsync(AddTorrentRequestDto req) =>
-        Task.Run(() => Unwrap<TorrentItemDto>(sator_add_torrent(JsonSerializer.Serialize(req))));
+        Task.Run(() => Unwrap(sator_add_torrent(JsonSerializer.Serialize(req, SatorJsonContext.Default.AddTorrentRequestDto)), SatorJsonContext.Default.FfiEnvelopeTorrentItemDto));
 
     public static Task<(bool Ok, string? Error)> PauseTorrentAsync(ulong id) =>
-        Task.Run(() => Unwrap<bool>(sator_pause_torrent((nuint)id)));
+        Task.Run(() => Unwrap(sator_pause_torrent((nuint)id), SatorJsonContext.Default.FfiEnvelopeBoolean));
 
     public static Task<(bool Ok, string? Error)> ResumeTorrentAsync(ulong id, bool force = false) =>
-        Task.Run(() => Unwrap<bool>(sator_resume_torrent((nuint)id, force)));
+        Task.Run(() => Unwrap(sator_resume_torrent((nuint)id, force), SatorJsonContext.Default.FfiEnvelopeBoolean));
 
     public static Task<(bool Ok, string? Error)> PauseAllAsync() =>
-        Task.Run(() => Unwrap<bool>(sator_pause_all()));
+        Task.Run(() => Unwrap(sator_pause_all(), SatorJsonContext.Default.FfiEnvelopeBoolean));
 
     public static Task<(bool Ok, string? Error)> ResumeAllAsync() =>
-        Task.Run(() => Unwrap<bool>(sator_resume_all()));
+        Task.Run(() => Unwrap(sator_resume_all(), SatorJsonContext.Default.FfiEnvelopeBoolean));
 
     public static Task<(bool Ok, string? Error)> DeleteTorrentAsync(ulong id, bool deleteFiles) =>
-        Task.Run(() => Unwrap<bool>(sator_delete_torrent((nuint)id, deleteFiles)));
+        Task.Run(() => Unwrap(sator_delete_torrent((nuint)id, deleteFiles), SatorJsonContext.Default.FfiEnvelopeBoolean));
 
     public static Task<(bool Ok, string? Error)> UpdateOnlyFilesAsync(ulong id, IReadOnlyList<int> indices) =>
-        Task.Run(() => Unwrap<bool>(sator_update_only_files((nuint)id, JsonSerializer.Serialize(indices))));
+        Task.Run(() => Unwrap(sator_update_only_files((nuint)id, JsonSerializer.Serialize(indices, SatorJsonContext.Default.IReadOnlyListInt32)), SatorJsonContext.Default.FfiEnvelopeBoolean));
 
     public static Task<(bool Ok, string? Error)> SetTorrentLimitsAsync(TorrentLimitsRequestDto req) =>
-        Task.Run(() => Unwrap<bool>(sator_set_torrent_limits(JsonSerializer.Serialize(req))));
+        Task.Run(() => Unwrap(sator_set_torrent_limits(JsonSerializer.Serialize(req, SatorJsonContext.Default.TorrentLimitsRequestDto)), SatorJsonContext.Default.FfiEnvelopeBoolean));
 
     public static Task<(bool Ok, string? Error)> SetTorrentCategoryAsync(ulong id, string category) =>
-        Task.Run(() => Unwrap<bool>(sator_set_torrent_category((nuint)id, category)));
+        Task.Run(() => Unwrap(sator_set_torrent_category((nuint)id, category), SatorJsonContext.Default.FfiEnvelopeBoolean));
 
     public static Task<(bool Ok, string? Error)> SetTorrentTagsAsync(ulong id, IReadOnlyList<string> tags) =>
-        Task.Run(() => Unwrap<bool>(sator_set_torrent_tags((nuint)id, JsonSerializer.Serialize(tags))));
+        Task.Run(() => Unwrap(sator_set_torrent_tags((nuint)id, JsonSerializer.Serialize(tags, SatorJsonContext.Default.IReadOnlyListString)), SatorJsonContext.Default.FfiEnvelopeBoolean));
 
     public static List<CategoryDto> UpsertCategory(CategoryDto cat)
     {
-        var (data, _) = Unwrap<List<CategoryDto>>(sator_upsert_category(JsonSerializer.Serialize(cat)));
+        var (data, _) = Unwrap(sator_upsert_category(JsonSerializer.Serialize(cat, SatorJsonContext.Default.CategoryDto)), SatorJsonContext.Default.FfiEnvelopeListCategoryDto);
         return data ?? new List<CategoryDto>();
     }
 
     public static List<CategoryDto> RemoveCategory(string name)
     {
-        var (data, _) = Unwrap<List<CategoryDto>>(sator_remove_category(name));
+        var (data, _) = Unwrap(sator_remove_category(name), SatorJsonContext.Default.FfiEnvelopeListCategoryDto);
         return data ?? new List<CategoryDto>();
     }
 
     public static List<string> AddTag(string tag)
     {
-        var (data, _) = Unwrap<List<string>>(sator_add_tag(tag));
+        var (data, _) = Unwrap(sator_add_tag(tag), SatorJsonContext.Default.FfiEnvelopeListString);
         return data ?? new List<string>();
     }
 
     public static List<string> RemoveTag(string tag)
     {
-        var (data, _) = Unwrap<List<string>>(sator_remove_tag(tag));
+        var (data, _) = Unwrap(sator_remove_tag(tag), SatorJsonContext.Default.FfiEnvelopeListString);
         return data ?? new List<string>();
     }
 
     public static Task<(bool Ok, string? Error)> MoveQueueAsync(ulong id, string direction) =>
-        Task.Run(() => Unwrap<bool>(sator_move_queue((nuint)id, direction)));
+        Task.Run(() => Unwrap(sator_move_queue((nuint)id, direction), SatorJsonContext.Default.FfiEnvelopeBoolean));
 
     public static Task<(bool Ok, string? Error)> AddTrackerAsync(ulong id, string url) =>
-        Task.Run(() => Unwrap<bool>(sator_add_tracker((nuint)id, url)));
+        Task.Run(() => Unwrap(sator_add_tracker((nuint)id, url), SatorJsonContext.Default.FfiEnvelopeBoolean));
 
     public static Task<(bool Ok, string? Error)> EditTrackerAsync(ulong id, string oldUrl, string newUrl) =>
-        Task.Run(() => Unwrap<bool>(sator_edit_tracker((nuint)id, oldUrl, newUrl)));
+        Task.Run(() => Unwrap(sator_edit_tracker((nuint)id, oldUrl, newUrl), SatorJsonContext.Default.FfiEnvelopeBoolean));
 
     public static Task<(bool Ok, string? Error)> RemoveTrackerAsync(ulong id, string url) =>
-        Task.Run(() => Unwrap<bool>(sator_remove_tracker((nuint)id, url)));
+        Task.Run(() => Unwrap(sator_remove_tracker((nuint)id, url), SatorJsonContext.Default.FfiEnvelopeBoolean));
 
     public static Task<(int Count, string? Error)> ApplyDefaultTrackersToAllAsync() =>
-        Task.Run(() => Unwrap<int>(sator_apply_default_trackers()));
+        Task.Run(() => Unwrap(sator_apply_default_trackers(), SatorJsonContext.Default.FfiEnvelopeInt32));
 
     public static Task<(bool Ok, string? Error)> RenameTorrentAsync(ulong id, string newName) =>
-        Task.Run(() => Unwrap<bool>(sator_rename_torrent((nuint)id, newName)));
+        Task.Run(() => Unwrap(sator_rename_torrent((nuint)id, newName), SatorJsonContext.Default.FfiEnvelopeBoolean));
 
     public static Task<(CreateTorrentResponseDto? Data, string? Error)> CreateTorrentAsync(CreateTorrentRequestDto req) =>
-        Task.Run(() => Unwrap<CreateTorrentResponseDto>(sator_create_torrent(JsonSerializer.Serialize(req))));
+        Task.Run(() => Unwrap(sator_create_torrent(JsonSerializer.Serialize(req, SatorJsonContext.Default.CreateTorrentRequestDto)), SatorJsonContext.Default.FfiEnvelopeCreateTorrentResponseDto));
 
     public static SatorSettingsDto GetSettings()
     {
-        var (data, _) = Unwrap<SatorSettingsDto>(sator_get_settings());
+        var (data, _) = Unwrap(sator_get_settings(), SatorJsonContext.Default.FfiEnvelopeSatorSettingsDto);
         return data ?? new SatorSettingsDto();
     }
 
@@ -536,7 +565,7 @@ public static class CoreBridge
 
     public static SatorSettingsDto SaveSettings(SatorSettingsDto settings)
     {
-        var (data, _) = Unwrap<SatorSettingsDto>(sator_set_settings(JsonSerializer.Serialize(settings)));
+        var (data, _) = Unwrap(sator_set_settings(JsonSerializer.Serialize(settings, SatorJsonContext.Default.SatorSettingsDto)), SatorJsonContext.Default.FfiEnvelopeSatorSettingsDto);
         return data ?? settings;
     }
 
@@ -545,38 +574,38 @@ public static class CoreBridge
 
     public static SatorSettingsDto ToggleAltSpeed()
     {
-        var (data, _) = Unwrap<SatorSettingsDto>(sator_toggle_alt_speed());
+        var (data, _) = Unwrap(sator_toggle_alt_speed(), SatorJsonContext.Default.FfiEnvelopeSatorSettingsDto);
         return data ?? GetSettings();
     }
 
     public static RssStateDto GetRssState()
     {
-        var (data, _) = Unwrap<RssStateDto>(sator_get_rss_state());
+        var (data, _) = Unwrap(sator_get_rss_state(), SatorJsonContext.Default.FfiEnvelopeRssStateDto);
         return data ?? new RssStateDto(new List<RssFeedDto>(), new List<RssRuleDto>());
     }
 
     public static Task<RssStateDto> GetRssStateAsync() => Task.Run(GetRssState);
 
     public static Task<(RssFeedDto? Data, string? Error)> AddRssFeedAsync(string url) =>
-        Task.Run(() => Unwrap<RssFeedDto>(sator_add_rss_feed(url)));
+        Task.Run(() => Unwrap(sator_add_rss_feed(url), SatorJsonContext.Default.FfiEnvelopeRssFeedDto));
 
-    public static void RemoveRssFeed(string id) => Unwrap<bool>(sator_remove_rss_feed(id));
+    public static void RemoveRssFeed(string id) => Unwrap(sator_remove_rss_feed(id), SatorJsonContext.Default.FfiEnvelopeBoolean);
 
     public static Task<List<RssFeedDto>> RefreshAllRssAsync() =>
-        Task.Run(() => Unwrap<List<RssFeedDto>>(sator_refresh_all_rss()).Data ?? new List<RssFeedDto>());
+        Task.Run(() => Unwrap(sator_refresh_all_rss(), SatorJsonContext.Default.FfiEnvelopeListRssFeedDto).Data ?? new List<RssFeedDto>());
 
     public static List<RssRuleDto> UpsertRssRule(RssRuleDto rule) =>
-        Unwrap<List<RssRuleDto>>(sator_upsert_rss_rule(JsonSerializer.Serialize(rule))).Data ?? new List<RssRuleDto>();
+        Unwrap(sator_upsert_rss_rule(JsonSerializer.Serialize(rule, SatorJsonContext.Default.RssRuleDto)), SatorJsonContext.Default.FfiEnvelopeListRssRuleDto).Data ?? new List<RssRuleDto>();
 
     public static List<RssRuleDto> RemoveRssRule(string id) =>
-        Unwrap<List<RssRuleDto>>(sator_remove_rss_rule(id)).Data ?? new List<RssRuleDto>();
+        Unwrap(sator_remove_rss_rule(id), SatorJsonContext.Default.FfiEnvelopeListRssRuleDto).Data ?? new List<RssRuleDto>();
 
     public static List<LogEntryDto> GetLogs() =>
-        Unwrap<List<LogEntryDto>>(sator_get_logs()).Data ?? new List<LogEntryDto>();
+        Unwrap(sator_get_logs(), SatorJsonContext.Default.FfiEnvelopeListLogEntryDto).Data ?? new List<LogEntryDto>();
 
     public static Task<List<LogEntryDto>> GetLogsAsync() => Task.Run(GetLogs);
 
-    public static void ClearLogs() => Unwrap<bool>(sator_clear_logs());
+    public static void ClearLogs() => Unwrap(sator_clear_logs(), SatorJsonContext.Default.FfiEnvelopeBoolean);
 }
 
 /// Defense-in-depth UI-side guard against duplicate or startup completion notifications.
